@@ -40,22 +40,22 @@ You can run `auth0 apps list` to get the client IDs for your Auth0 apps. Then, u
 [source,shell]
 ----
 auth0 apps update <spring-boot-client-id> \
-  --callbacks http://localhost:8080/login/oauth2/code/okta,https://bootiful-angular.herokuapp.com/login/oauth2/code/okta \
+  --callbacks http://localhost:8080/login/oauth2/code/auth0,https://bootiful-angular.herokuapp.com/login/oauth2/code/auth0 \
   --logout-urls http://localhost:8080,https://bootiful-angular.herokuapp.com \
   --origins http://localhost:8080,https://bootiful-angular.herokuapp.com \
   --web-origins http://localhost:8080,https://bootiful-angular.herokuapp.com
 ----
 
-Now you'll need to set the `OKTA_*` environment variables on Heroku for your Spring Boot app. You can do this by running `heroku config:set` or using the **Settings** tab in the Heroku dashboard. You can also use the following command from the `angular-deployment/notes-api` directory. If you don't have an `.okta.env` file in this directory, copy the one from the `angular-bootstrap/notes-api` directory.
+Now you'll need to set the `AUTH0_*` environment variables on Heroku for your Spring Boot app. You can do this by running `heroku config:set` or using the **Settings** tab in the Heroku dashboard. You can also use the following command from the `angular-deployment/notes-api` directory. If you don't have a `.env` file in this directory, copy the one from the `angular-bootstrap/notes-api` directory.
 
 [source,shell]
 ----
-source .okta.env
+source .env
 heroku config:set -a bootiful-angular \
-  OKTA_OAUTH2_ISSUER=$OKTA_OAUTH2_ISSUER \
-  OKTA_OAUTH2_CLIENT_ID=$OKTA_OAUTH2_CLIENT_ID \
-  OKTA_OAUTH2_CLIENT_SECRET=$OKTA_OAUTH2_CLIENT_SECRET \
-  OKTA_OAUTH2_AUDIENCE=$OKTA_OAUTH2_AUDIENCE
+  AUTH0_ISSUER=$AUTH0_ISSUER \
+  AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID \
+  AUTH0_CLIENT_SECRET=$AUTH0_CLIENT_SECRET \
+  AUTH0_AUDIENCE=$AUTH0_AUDIENCE
 ----
 
 Go to your Heroku app's **Settings** tab and click the **Reveal Config Vars** button. The Config Vars displayed are the environment variables you just set.
@@ -65,27 +65,12 @@ image::angular-deployment/heroku-config-vars.png[Heroku environment variables, 8
 
 === Deploy Your Angular + Spring Boot App to Heroku
 
-Start your Spring Boot app by navigating to the `notes-api` directory, sourcing this file, and running `./gradlew bootRun`.
+Start your Spring Boot app by navigating to the `notes-api` directory and running `./gradlew bootRun`. It reads your Auth0 settings from `.env`, whether you start it from a terminal or your IDE.
 
 [source,shell]
 ----
-source .okta.env
 ./gradlew bootRun
 ----
-
-[TIP]
-.Environment Variables in IntelliJ IDEA
-====
-If you're using IntelliJ IDEA, you can copy the contents of `.okta.env` and paste its values as environment variables. Edit the **DemoApplication** configuration, go to **Modify options** > **Environment variables**. Then, click the **Browse** icon on the right side of **Environment variables**.
-
-.Edit DemoApplication Configuration
-image::angular-deployment/idea-edit-configuration.png[Edit DemoApplication Configuration, 800, scaledwidth="100%", align=center]
-
-Next, click the paste icon. You'll need to delete `export` in the Name column. Now you can run your Spring Boot app with Auth0 from IDEA!
-
-.IntelliJ Environment Variables
-image::angular-deployment/idea-env-variables.png[IntelliJ Environment Variables, 600, scaledwidth="80%", align=center]
-====
 
 Your Angular app should already be configured for OIDC authentication from the last chapter. However, if you registered a new SPA app on Auth0, you must modify `auth-routing.module.ts` to use the new client ID.
 
@@ -151,7 +136,7 @@ Then run the following command in the `notes-api` directory to update your depen
 
 You can verify everything still works by running `./gradlew bootRun` and navigating to `http://localhost:8080/api/notes`. You should be redirected to Auth0 to log in, then back to your app.
 
-TIP: If your app fails to start, you must first run `source .okta.env`.
+TIP: If your app fails to start, check that the `notes-api` directory has your `.env` file.
 
 For the Angular client, you can use npm-check-updates to upgrade npm dependencies.
 
@@ -320,7 +305,7 @@ tasks.processResources {
 }
 ----
 
-Rename `application.properties` to `application-dev.properties` and add a URL for H2 so it persists to disk, which retains data through restarts.
+Rename `application.properties` to `application-dev.properties`, which keeps your Auth0 settings, and add a URL for H2 so it persists to disk, which retains data through restarts.
 
 [source,properties]
 .notes-api/src/main/resources/application-dev.properties
@@ -347,7 +332,7 @@ services:
       - 127.0.0.1:5432:5432
 ----
 
-Create an `application-prod.properties` file in the same directory as `application-dev.properties`. You'll override these properties with environment variables when you deploy to Heroku.
+Create an `application-prod.properties` file in the same directory as `application-dev.properties`. It has the same Auth0 settings, which read the `AUTH0_*` values from `.env` on your machine and from environment variables when you deploy to Heroku. You'll override the database properties with environment variables there too.
 
 [source,properties]
 .notes-api/src/main/resources/application-prod.properties
@@ -358,6 +343,13 @@ spring.jpa.hibernate.ddl-auto=update
 spring.datasource.url=jdbc:postgresql://localhost:5432/notes
 spring.datasource.username=notes
 spring.datasource.password=@-xYcoZn2
+spring.security.oauth2.client.registration.auth0.client-id=${AUTH0_CLIENT_ID}
+spring.security.oauth2.client.registration.auth0.client-secret=${AUTH0_CLIENT_SECRET}
+spring.security.oauth2.client.registration.auth0.scope=openid,profile,email
+spring.security.oauth2.client.provider.auth0.issuer-uri=${AUTH0_ISSUER}
+spring.security.oauth2.resourceserver.jwt.issuer-uri=${AUTH0_ISSUER}
+spring.security.oauth2.resourceserver.jwt.audiences=${AUTH0_AUDIENCE}
+spring.config.import=optional:file:.env[.properties]
 ----
 
 You won't want to pre-populate your production database with a bunch of notes, so add a `@Profile` annotation to the top of `DataInitializer` so it only runs for the `dev` profile.
@@ -385,7 +377,6 @@ In another terminal, run your Spring Boot app.
 
 [source,shell]
 ----
-source .okta.env
 ./gradlew bootRun -Pprod
 ----
 
@@ -534,7 +525,7 @@ Run `heroku open` to open your app. You'll be redirected to Auth0 to authenticat
 
 [source,kotlin]
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
