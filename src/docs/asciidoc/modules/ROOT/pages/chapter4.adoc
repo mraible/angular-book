@@ -305,7 +305,7 @@ tasks.processResources {
 }
 ----
 
-Rename `application.properties` to `application-dev.properties` and add a URL for H2 so it persists to disk, which retains data through restarts.
+Rename `application.properties` to `application-dev.properties`, which keeps your Auth0 settings, and add a URL for H2 so it persists to disk, which retains data through restarts.
 
 [source,properties]
 .notes-api/src/main/resources/application-dev.properties
@@ -332,7 +332,7 @@ services:
       - 127.0.0.1:5432:5432
 ----
 
-Create an `application-prod.properties` file in the same directory as `application-dev.properties`. You'll override these properties with environment variables when you deploy to Heroku.
+Create an `application-prod.properties` file in the same directory as `application-dev.properties`. It has the same Auth0 settings, which read the `AUTH0_*` values from `.env` on your machine and from environment variables when you deploy to Heroku. You'll override the database properties with environment variables there too.
 
 [source,properties]
 .notes-api/src/main/resources/application-prod.properties
@@ -343,6 +343,13 @@ spring.jpa.hibernate.ddl-auto=update
 spring.datasource.url=jdbc:postgresql://localhost:5432/notes
 spring.datasource.username=notes
 spring.datasource.password=@-xYcoZn2
+spring.security.oauth2.client.registration.auth0.client-id=${AUTH0_CLIENT_ID}
+spring.security.oauth2.client.registration.auth0.client-secret=${AUTH0_CLIENT_SECRET}
+spring.security.oauth2.client.registration.auth0.scope=openid,profile,email
+spring.security.oauth2.client.provider.auth0.issuer-uri=${AUTH0_ISSUER}
+spring.security.oauth2.resourceserver.jwt.issuer-uri=${AUTH0_ISSUER}
+spring.security.oauth2.resourceserver.jwt.audiences=${AUTH0_AUDIENCE}
+spring.config.import=optional:file:.env[.properties]
 ----
 
 You won't want to pre-populate your production database with a bunch of notes, so add a `@Profile` annotation to the top of `DataInitializer` so it only runs for the `dev` profile.
