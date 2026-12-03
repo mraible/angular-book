@@ -275,6 +275,8 @@ curl https://start.spring.io/starter.zip -d type=gradle-project-kotlin \
   -o notes-api.zip
 ----
 
+TIP: If you're an https://httpie.io[HTTPie] fan like me, `https start.spring.io/starter.zip type==gradle-project-kotlin ... -d` does the same thing with nicer ergonomics.
+
 NOTE: You can remove the `bootVersion` parameter to use the latest version of Spring Boot. Or, you can change it to a newer version, and it _should_ work. The value used here has been QA'd and is guaranteed to work.
 
 Expand `notes-api.zip` into the `angular-spring-boot/notes-api` directory.
