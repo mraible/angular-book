@@ -22,11 +22,11 @@ Create a `notes/Dockerfile` that uses Node.js as a base image and Nginx as a web
 
 [source,docker]
 ----
-FROM node:18-alpine AS builder
+FROM node:24-alpine AS builder
 
 WORKDIR /opt/web
 COPY package.json package-lock.json ./
-RUN npm install
+RUN npm ci
 
 ENV PATH="./node_modules/.bin:$PATH"
 
@@ -35,7 +35,7 @@ RUN ng build
 
 FROM nginx:1-alpine
 COPY nginx.config /etc/nginx/conf.d/default.conf
-COPY --from=builder /opt/web/dist/notes /usr/share/nginx/html
+COPY --from=builder /opt/web/dist/notes/browser /usr/share/nginx/html
 ----
 
 [NOTE]
@@ -44,8 +44,8 @@ When I was trying to get everything to work, I found it handy to comment out the
 
 [source,shell]
 ----
-RUN mkdir -p dist/notes
-RUN echo "Hello, World" > dist/notes/index.html
+RUN mkdir -p dist/notes/browser
+RUN echo "Hello, World" > dist/notes/browser/index.html
 ----
 
 This allows you to skip the lengthy Angular build process.
@@ -105,8 +105,7 @@ The `docker run` command will serve up the production version of the Angular app
 .notes/src/environments/environment.ts
 ----
 export const environment = {
-  production: true,
-  apiUrl: 'https://<your-heroku-app>.herokuapp.com'
+  apiUrl: 'https://<your-heroku-app>.herokuapp.com',
 };
 ----
 
@@ -175,36 +174,36 @@ Add the Git URL as a new remote named `docker`.
 git remote add docker https://git.heroku.com/<your-app-name>.git
 ----
 
-You'll need to update `nginx.config` so it reads from a `$PORT` environment variable if it's set; otherwise default it to 80. You can use https://michalzalecki.com/nginx-listen-on-port-docker/[`envsubst` to do this at runtime]. However, the default `envsubst` doesn't allow default variables. The good news is https://github.com/a8m/envsubst[a8m/envsubst] on GitHub does!
+Heroku tells your container which port to listen on with a `PORT` environment variable. The official Nginx image can fill it in for you: when it starts, it replaces environment variables like `${PORT}` in any file in `/etc/nginx/templates` and writes the result to `/etc/nginx/conf.d`. Variables that aren't set, like Nginx's own `$uri`, stay as they are.
 
-Replace your `nginx.config` with the following configuration that defaults to 80 and escapes the `$uri` variable so it's not replaced with a blank value.
+Change `listen` in your `nginx.config` to use `${PORT}`.
 
 [source,nginx]
 .notes/nginx.config
 ----
 server {
-    listen       ${PORT:-80};
+    listen       ${PORT};
     server_name  _;
 
     root /usr/share/nginx/html;
     index index.html;
 
     location / {
-        try_files $$uri /index.html;
+        try_files $uri /index.html;
     }
 }
 ----
 
-You'll also need to update your `Dockerfile` so it uses the aforementioned `envsubst`.
+Then update your `Dockerfile` to copy `nginx.config` as a template and default `PORT` to 80 for when you run it locally. Heroku runs Linux on Intel, so `--platform=linux/amd64` makes sure you build an image it can run, even on an Apple Silicon Mac.
 
 [source,docker]
 .notes/Dockerfile
 ----
-FROM --platform=linux/amd64 node:18-alpine AS builder
+FROM --platform=linux/amd64 node:24-alpine AS builder
 
 WORKDIR /opt/web
 COPY package.json package-lock.json ./
-RUN npm install
+RUN npm ci
 
 ENV PATH="./node_modules/.bin:$PATH"
 
@@ -212,13 +211,9 @@ COPY . ./
 RUN ng build
 
 FROM --platform=linux/amd64 nginx:1-alpine
-RUN apk --no-cache add curl
-RUN curl -L https://github.com/a8m/envsubst/releases/download/v1.4.2/envsubst-`uname -s`-`uname -m` -o envsubst && \
-    chmod +x envsubst && \
-    mv envsubst /usr/local/bin
-COPY ./nginx.config /etc/nginx/nginx.template
-CMD ["/bin/sh", "-c", "envsubst < /etc/nginx/nginx.template > /etc/nginx/conf.d/default.conf && nginx -g 'daemon off;'"]
-COPY --from=builder /opt/web/dist/notes /usr/share/nginx/html
+ENV PORT=80
+COPY nginx.config /etc/nginx/templates/default.conf.template
+COPY --from=builder /opt/web/dist/notes/browser /usr/share/nginx/html
 ----
 
 Then, from the `notes` directory, push your Docker image to Heroku's Container Registry.
@@ -266,29 +261,28 @@ Now you should be able to log in and see the note you created earlier.
 
 === A-Rated Security Headers for Nginx in Docker
 
-If you test your freshly-deployed Angular app with securityheaders.com, you'll get an **F**. To solve this, modify your `nginx.config` to add security headers.
+If you test your freshly-deployed Angular app with securityheaders.com, you'll get an **F**. To solve this, modify your `nginx.config` to add security headers. The `always` parameter adds them to error responses too.
 
 [source,nginx]
 .notes/nginx.config
 ----
 server {
-    listen       ${PORT:-80};
+    listen       ${PORT};
     server_name  _;
 
     root /usr/share/nginx/html;
     index index.html;
 
     location / {
-        try_files $$uri /index.html;
+        try_files $uri /index.html;
     }
 
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com";
-    add_header Referrer-Policy "no-referrer, strict-origin-when-cross-origin";
-    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains";
-    add_header X-Content-Type-Options nosniff;
-    add_header X-Frame-Options DENY;
-    add_header X-XSS-Protection "1; mode=block";
-    add_header Permissions-Policy "geolocation=(self), microphone=(), accelerometer=(), camera=()";
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options DENY always;
+    add_header Permissions-Policy "geolocation=(self), microphone=(), accelerometer=(), camera=()" always;
 }
 ----
 
@@ -311,205 +305,237 @@ In the previous sections, you learned how to deploy your Angular and Spring Boot
 
 === Update Your Angular App's Authentication Mechanism
 
-Create a new `AuthService` service that will communicate with your Spring Boot API for authentication logic.
+Create a new `AuthService` that will communicate with your Spring Boot API for authentication logic.
 
-====
-[source,typescript]
-.notes/src/app/shared/auth.service.ts
+[source,shell]
 ----
-import { Injectable } from '@angular/core';
-import { Location } from '@angular/common';
-import { BehaviorSubject, lastValueFrom, Observable } from 'rxjs';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+ng g service shared/auth-service
+----
+
+Replace its contents with the following code. It asks Spring Boot who's logged in, sends the browser to Spring Security to log in, and posts to an `/api/logout` endpoint you'll create later to log out.
+
+// source: notes/src/app/shared/auth-service.ts
+[source,typescript]
+.notes/src/app/shared/auth-service.ts
+----
+import { DOCUMENT, Location } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
+import { Service, computed, inject, signal } from '@angular/core';
+import { catchError, firstValueFrom, of } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { User } from './user';
-import { map } from 'rxjs/operators';
 
-const headers = new HttpHeaders().set('Accept', 'application/json');
-
-@Injectable({
-  providedIn: 'root'
-})
+@Service()
 export class AuthService {
-  $authenticationState = new BehaviorSubject<boolean>(false);
+  private readonly http = inject(HttpClient);
+  private readonly location = inject(Location);
+  private readonly doc = inject(DOCUMENT);
+  readonly user = signal<User | null>(null);
+  readonly isAuthenticated = computed(() => this.user() !== null);
 
-  constructor(private http: HttpClient, private location: Location) {
+  // Spring Boot returns the user's OIDC profile, or an empty body when nobody is logged in
+  async loadUser(): Promise<User | null> {
+    const user = await firstValueFrom(
+      this.http.get<User | null>(`${environment.apiUrl}/user`).pipe(catchError(() => of(null))),
+    );
+    this.user.set(user);
+    return user;
   }
 
-  getUser(): Observable<User> {
-    return this.http.get<User>(`${environment.apiUrl}/user`, {headers}) // <.>
-      .pipe(map((response: User) => {
-          if (response !== null) {
-            this.$authenticationState.next(true);
-          }
-          return response;
-        })
-      );
+  // Spring Security starts the OAuth 2.0 flow at this endpoint
+  login(): void {
+    this.doc.location.href = `${this.doc.location.origin}${this.location.prepareExternalUrl('oauth2/authorization/auth0')}`;
   }
 
-  async isAuthenticated(): Promise<boolean> {
-    const user = await lastValueFrom(this.getUser());
-    return user !== null;
-  }
-
-  login(): void { // <.>
-    location.href = `${location.origin}${this.location.prepareExternalUrl('oauth2/authorization/auth0')}`;
-  }
-
-  logout(): void { // <.>
-    this.http.post(`${environment.apiUrl}/api/logout`, {}).subscribe((response: any) => {
-      location.href = response.logoutUrl;
-    });
+  // Ends the Spring Boot session, then signs out of Auth0 with the URL it returns
+  logout(): void {
+    this.http
+      .post<{ logoutUrl: string }>(`${environment.apiUrl}/api/logout`, {})
+      .subscribe((response) => {
+        this.doc.location.href = response.logoutUrl;
+      });
   }
 }
 ----
-<.> Talk to the `/user` endpoint to determine authenticated status. A user object will be returned if the user is logged in.
-<.> When the user clicks a login button, redirect them to a Spring Security endpoint to do the OAuth dance.
-<.> Logout using the `/api/logout` endpoint, which returns the Auth0 Logout API URL with required parameters.
-====
 
 Create a `user.ts` file in the same directory to hold your `User` model.
 
+// source: notes/src/app/shared/user.ts
 [source,typescript]
 .notes/src/app/shared/user.ts
 ----
-export class User {
-  sub!: number;
-  fullName!: string;
+export interface User {
+  email: string;
+  fullName: string;
 }
 ----
 
-Update `app.component.ts` to use your new `AuthService` in favor of Auth0's `AuthService`.
+Auth0's Angular SDK provided the guard that protects your notes routes. Create your own in `shared/auth-guard.ts`. It lets logged-in users through and sends everyone else to log in.
 
+// source: notes/src/app/shared/auth-guard.ts
 [source,typescript]
-.notes/src/app/app.component.ts
+.notes/src/app/shared/auth-guard.ts
 ----
-import { Component, OnInit } from '@angular/core';
-import { AuthService } from './shared/auth.service';
+import { inject } from '@angular/core';
+import { CanActivateFn } from '@angular/router';
+import { AuthService } from './auth-service';
 
-@Component({
-  selector: 'app-root',
-  templateUrl: './app.component.html',
-  styleUrls: ['./app.component.scss']
-})
-export class AppComponent implements OnInit {
-  title = 'Notes';
-  isAuthenticated: boolean = false;
-  isCollapsed = true;
-
-  constructor(public auth: AuthService) {
+export const authGuard: CanActivateFn = () => {
+  const auth = inject(AuthService);
+  if (auth.isAuthenticated()) {
+    return true;
   }
-
-  async ngOnInit() {
-    this.isAuthenticated = await this.auth.isAuthenticated();
-  }
-}
+  auth.login();
+  return false;
+};
 ----
 
-Remove `AuthModule` and its related code from `app.component.spec.ts` and `home.component.spec.ts`. You must also add `HttpClientTestingModule` to their `TestBed` imports.
+Update `app.routes.ts` to use your guard instead of Auth0's `authGuardFn`.
 
-Change the buttons and link in `app.component.html` to reference the `isAuthenticated` property instead of `auth.isAuthenticated$`.
-
-[source,html]
-.notes/src/app/app.component.html
-----
-<button *ngIf="!isAuthenticated" (click)="auth.login()"
-        type="button" class="btn btn-outline-primary"
-        id="login">Login</button>
-<button *ngIf="isAuthenticated" (click)="auth.logout()"
-        type="button" class="btn btn-outline-secondary"
-        id="logout">Logout</button>
-...
-<div class="container-fluid pt-3">
-  <a *ngIf="!isAuthenticated">Please log in to manage your notes.</a>
-  <router-outlet *ngIf="isAuthenticated"></router-outlet>
-</div>
-----
-
-Update `home.component.ts` to use `AuthService` too.
-
+// source: notes/src/app/app.routes.ts
 [source,typescript]
-.notes/src/app/home/home.component.ts
+.notes/src/app/app.routes.ts
 ----
-import { Component, OnInit } from '@angular/core';
-import { AuthService } from '../shared/auth.service';
+import { Routes } from '@angular/router';
+import { authGuard } from './shared/auth-guard';
+import { Home } from './home/home';
+import { NoteEdit } from './note/note-edit/note-edit';
+import { NoteList } from './note/note-list/note-list';
 
-@Component({
-  selector: 'app-home',
-  templateUrl: './home.component.html',
-  styleUrls: ['./home.component.scss']
-})
-export class HomeComponent implements OnInit {
-  isAuthenticated!: boolean;
-
-  constructor(public auth: AuthService) {
-  }
-
-  async ngOnInit() {
-    this.isAuthenticated = await this.auth.isAuthenticated();
-  }
-}
-----
-
-Update `home.component.html` so it reads the `isAuthenticated` property.
-
-[source,html]
-.notes/src/app/home/home.component.html
-----
-<p><a routerLink="/notes" *ngIf="isAuthenticated">View Notes</a></p>
-----
-
-Delete `notes/src/app/auth-routing.module.ts`.
-
-Modify `app.module.ts` to remove the `AuthRoutingModule` import, add `HomeComponent` as a declaration, and import `HttpClientModule`.
-
-[source,typescript]
-.notes/src/app/app.module.ts
-----
-import { NgModule } from '@angular/core';
-import { BrowserModule } from '@angular/platform-browser';
-
-import { AppRoutingModule } from './app-routing.module';
-import { AppComponent } from './app.component';
-import { NoteModule } from './note/note.module';
-import { NgbModule } from '@ng-bootstrap/ng-bootstrap';
-import { HomeComponent } from './home/home.component';
-import { HttpClientModule } from '@angular/common/http';
-
-@NgModule({
-  declarations: [
-    AppComponent,
-    HomeComponent
-  ],
-  imports: [
-    BrowserModule,
-    AppRoutingModule,
-    HttpClientModule,
-    NoteModule,
-    NgbModule
-  ],
-  providers: [],
-  bootstrap: [AppComponent]
-})
-export class AppModule { }
-----
-
-Update `notes/src/app/note/note.routes.ts` to remove the `AuthGuard`.
-
-Add the route for `HomeComponent` to `app-routing.module.ts`.
-
-[source,typescript]
-.notes/src/app/app-routing.module.ts
-----
-import { HomeComponent } from './home/home.component';
-
-const routes: Routes = [
+export const routes: Routes = [
   { path: '', redirectTo: '/home', pathMatch: 'full' },
   {
     path: 'home',
-    component: HomeComponent
-  }
+    component: Home,
+  },
+  { path: 'notes', component: NoteList, canActivate: [authGuard] },
+  { path: 'notes/:id', component: NoteEdit, canActivate: [authGuard] },
 ];
+----
+
+Replace Auth0's providers in `app.config.ts` with an app initializer that loads the current user before the first route, so the guard knows whether someone is logged in.
+
+// source: notes/src/app/app.config.ts
+[source,typescript]
+.notes/src/app/app.config.ts
+----
+import {
+  ApplicationConfig,
+  importProvidersFrom,
+  inject,
+  provideAppInitializer,
+  provideBrowserGlobalErrorListeners,
+} from '@angular/core';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { NgbModule } from '@ng-bootstrap/ng-bootstrap';
+import { routes } from './app.routes';
+import { AuthService } from './shared/auth-service';
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideHttpClient(),
+    provideRouter(routes, withComponentInputBinding()),
+    // find out who's logged in before the first route loads, so the guard knows
+    provideAppInitializer(() => inject(AuthService).loadUser()),
+    importProvidersFrom(NgbModule),
+  ],
+};
+----
+
+Update `app.ts` to use your new `AuthService` in favor of Auth0's `AuthService`.
+
+// source: notes/src/app/app.ts
+[source,typescript]
+.notes/src/app/app.ts
+----
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
+import { AuthService } from './shared/auth-service';
+import { NgbCollapse } from '@ng-bootstrap/ng-bootstrap';
+
+@Component({
+  imports: [NgbCollapse, RouterLink, RouterOutlet],
+  selector: 'app-root',
+  styleUrl: './app.scss',
+  templateUrl: './app.html',
+})
+export class App {
+  protected readonly auth = inject(AuthService);
+  protected readonly title = signal('Notes');
+  protected readonly isCollapsed = signal(true);
+}
+----
+
+Change the buttons and message in `app.html` to use `auth.isAuthenticated()`.
+
+// source: notes/src/app/app.html /^      <div class="d\-flex">$/../^      <\/div>$/ /^<div class="container\-fluid pt\-3">$/../^<\/div>$/
+[source,html]
+.notes/src/app/app.html
+----
+      <div class="d-flex">
+        @if (auth.isAuthenticated()) {
+          <button
+            (click)="auth.logout()"
+            type="button"
+            class="btn btn-outline-secondary"
+            id="logout"
+          >
+            Logout
+          </button>
+        } @else {
+          <button (click)="auth.login()" type="button" class="btn btn-outline-primary" id="login">
+            Login
+          </button>
+        }
+      </div>
+...
+<div class="container-fluid pt-3">
+  @if (!auth.isAuthenticated()) {
+    <p>Please log in to manage your notes.</p>
+  }
+  <router-outlet />
+</div>
+----
+
+Update `home.ts` to use `AuthService` too.
+
+// source: notes/src/app/home/home.ts
+[source,typescript]
+.notes/src/app/home/home.ts
+----
+import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { AuthService } from '../shared/auth-service';
+
+@Component({
+  selector: 'app-home',
+  imports: [RouterLink],
+  templateUrl: './home.html',
+  styleUrl: './home.scss',
+})
+export class Home {
+  protected readonly auth = inject(AuthService);
+}
+----
+
+Update `home.html` so it reads `auth.isAuthenticated()`.
+
+// source: notes/src/app/home/home.html
+[source,html]
+.notes/src/app/home/home.html
+----
+@if (auth.isAuthenticated()) {
+  <p><a routerLink="/notes">View Notes</a></p>
+}
+----
+
+In `app.spec.ts` and `home.spec.ts`, remove the stand-ins for Auth0's `AuthService`. In those two files and in the generated `auth-service.spec.ts`, provide an `HttpClient` that doesn't make real requests instead, so `ng test` passes.
+
+[source,typescript]
+----
+providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
 ----
 
 Change both `environment.development.ts` and `environment.ts` to use a blank `apiUrl`.
@@ -519,21 +545,18 @@ Change both `environment.development.ts` and `environment.ts` to use a blank `ap
 apiUrl: ''
 ----
 
-Create a `proxy.conf.js` file to proxy certain requests to your Spring Boot API on `\http://localhost:8080`.
+Create a `proxy.conf.json` file to proxy certain requests to your Spring Boot API on `\http://localhost:8080`.
 
-[source,javascript]
-.notes/src/proxy.conf.js
+// source: notes/src/proxy.conf.json
+[source,json]
+.notes/src/proxy.conf.json
 ----
-const PROXY_CONFIG = [
-  {
-    context: ['/user', '/api', '/oauth2', '/login'],
-    target: 'http://localhost:8080',
-    secure: false,
-    logLevel: 'debug'
-  }
-]
-
-module.exports = PROXY_CONFIG;
+{
+  "/user": { "target": "http://localhost:8080", "secure": false },
+  "/api": { "target": "http://localhost:8080", "secure": false },
+  "/oauth2": { "target": "http://localhost:8080", "secure": false },
+  "/login": { "target": "http://localhost:8080", "secure": false }
+}
 ----
 
 Add this file as a `proxyConfig` option in `angular.json`.
@@ -542,16 +565,17 @@ Add this file as a `proxyConfig` option in `angular.json`.
 .notes/angular.json
 ----
 "serve": {
-  "builder": "@angular-devkit/build-angular:dev-server",
+  "builder": "@angular/build:dev-server",
   "configurations": {
     "production": {
-      "browserTarget": "notes:build:production"
+      "buildTarget": "notes:build:production"
     },
     "development": {
-      "browserTarget": "notes:build:development",
-      "proxyConfig": "src/proxy.conf.js"
+      "buildTarget": "notes:build:development",
+      "proxyConfig": "src/proxy.conf.json"
     }
   },
+  "defaultConfiguration": "development"
 },
 ----
 
@@ -571,7 +595,7 @@ In the Spring Boot app, you must adjust how the email is retrieved from the user
 spring.security.oauth2.client.provider.auth0.user-name-attribute=email
 ----
 
-Then in `DemoApplication.kt`, change the `AddUserToNote` class to use the `SecurityContextHolder` to get the email.
+Then in `NotesApiApplication.kt`, change the `AddUserToNote` class to use the `SecurityContextHolder` to get the email.
 
 [source,kotlin]
 ----
@@ -579,7 +603,7 @@ class AddUserToNote {
 
     @HandleBeforeCreate
     fun handleCreate(note: Note) {
-        val email = SecurityContextHolder.getContext().authentication.name
+        val email = SecurityContextHolder.getContext().authentication!!.name
         note.username = email
         println("Creating note: $note")
     }
@@ -618,63 +642,20 @@ To configure Spring Boot for CSRF, modify your `SecurityConfiguration.kt` file t
 [source,kotlin]
 .notes-api/src/main/kotlin/.../notes/SecurityConfiguration.kt
 ----
-...
-import org.springframework.security.web.authentication.www.BasicAuthenticationFilter
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler
-
-@Configuration
-class SecurityConfiguration {
-
-    @Bean
-    fun webSecurity(http: HttpSecurity): SecurityFilterChain {
+@Bean
+fun webSecurity(http: HttpSecurity): SecurityFilterChain {
+    http
         ...
+        .oauth2ResourceServer { it.jwt(withDefaults()) }
+        .csrf { it.spa() }
 
-        http.csrf()
-            .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-            .csrfTokenRequestHandler(CsrfTokenRequestAttributeHandler())
-
-        http.addFilterAfter(CookieCsrfFilter(), BasicAuthenticationFilter::class.java)
-
-        ...
-    }
+    ...
 }
 ----
 
-Create a `CookieCsrfFilter.kt` file in the same package to add the CSRF token to the response.
+The `spa()` method configures CSRF the way single-page apps need it. Spring Security sends the token in an `XSRF-TOKEN` cookie that JavaScript can read, and expects it back in an `X-XSRF-TOKEN` header.
 
-[source,kotlin]
-----
-package com.example.notes
-
-import jakarta.servlet.FilterChain
-import jakarta.servlet.ServletException
-import jakarta.servlet.http.HttpServletRequest
-import jakarta.servlet.http.HttpServletResponse
-import org.springframework.security.web.csrf.CsrfToken
-import org.springframework.web.filter.OncePerRequestFilter
-import java.io.IOException
-
-/**
- * Spring Security 6 doesn't set a XSRF-TOKEN cookie by default.
- * This solution is <a href="https://bit.ly/3MDwjnj">recommended</a> by Spring Security.
- */
-class CookieCsrfFilter : OncePerRequestFilter() {
-    /** {@inheritDoc}  */
-    @Throws(ServletException::class, IOException::class)
-    override fun doFilterInternal(
-        request: HttpServletRequest,
-        response: HttpServletResponse,
-        filterChain: FilterChain
-    ) {
-        val csrfToken = request.getAttribute(CsrfToken::class.java.name) as CsrfToken
-        response.setHeader(csrfToken.headerName, csrfToken.token)
-        filterChain.doFilter(request, response)
-    }
-}
-----
-
-Angular's `HttpClient` supports the client-side half of the CSRF protection. It'll read the cookie sent by Spring Boot and return it in an `X-XSRF-TOKEN` header. You can read more about this at https://angular.io/guide/http#security-xsrf-protection[Angular's Security docs].
+Angular's `HttpClient` supports the client-side half of the CSRF protection. It'll read the cookie sent by Spring Boot and return it in an `X-XSRF-TOKEN` header. You can read more about this in https://angular.dev/best-practices/security[Angular's security guide].
 
 Now you'll need to adjust your Spring Boot app to include Angular for production.
 
@@ -686,6 +667,7 @@ To begin, delete `src/main/kotlin/.../notes/HomeController.kt`. You'll no longer
 
 Next, create a `SpaWebFilter.kt` that routes all requests to `index.html`.
 
+// source: notes-api/src/main/kotlin/com/example/notes/SpaWebFilter.kt
 [source,kotlin]
 .notes-api/src/main/kotlin/com/example/notes/SpaWebFilter.kt
 ----
@@ -725,32 +707,21 @@ class SpaWebFilter : OncePerRequestFilter() {
 }
 ----
 
-Modify `SecurityConfiguration.kt` to allow anonymous access to static web files, the `/user` info endpoint, add the `SpaWebFilter`, and add additional security headers.
+Modify `SecurityConfiguration.kt` to allow anonymous access to static web files and the `/user` info endpoint, add the `SpaWebFilter`, and add security headers. It no longer needs the CORS configuration, because Angular and Spring Boot will be served from the same origin.
 
+// source: notes-api/src/main/kotlin/com/example/notes/SecurityConfiguration.kt
 [source,kotlin]
 .notes-api/src/main/kotlin/.../notes/SecurityConfiguration.kt
 ----
 package com.example.notes
 
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.Customizer.withDefaults
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
-import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator
-import org.springframework.security.oauth2.core.OAuth2Error
-import org.springframework.security.oauth2.core.OAuth2TokenValidator
-import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult
-import org.springframework.security.oauth2.jwt.*
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter
-import org.springframework.security.web.csrf.CookieCsrfTokenRepository
-import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter
-import org.springframework.security.web.util.matcher.RequestMatcher
-import org.springframework.web.cors.CorsConfiguration
-import org.springframework.web.cors.CorsConfigurationSource
-import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
 @Configuration
 class SecurityConfiguration {
@@ -759,42 +730,27 @@ class SecurityConfiguration {
     fun webSecurity(http: HttpSecurity): SecurityFilterChain {
         http
             .authorizeHttpRequests { authz ->
-                authz.requestMatchers("/", "/index.html", "/*.js", "/*.css", "/assets/**").permitAll()
+                authz.requestMatchers("/", "/index.html", "/*.js", "/*.css", "/*.ico", "/*.svg").permitAll()
                 authz.requestMatchers("/user").permitAll()
                 authz.anyRequest().authenticated()
             }
             .oauth2Login(withDefaults())
-            .oauth2ResourceServer().jwt()
-
-        http.cors()
-
-        http.requiresChannel().requestMatchers(RequestMatcher { r ->
-            r.getHeader("X-Forwarded-Proto") != null
-        }).requiresSecure()
-
-        http.csrf()
-            .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
-            .csrfTokenRequestHandler(CsrfTokenRequestAttributeHandler())
-
-        http.addFilterAfter(SpaWebFilter(), BasicAuthenticationFilter::class.java)
-        http.addFilterAfter(CookieCsrfFilter(), BasicAuthenticationFilter::class.java)
-
-        http.headers { headers ->
-            headers.contentSecurityPolicy("script-src 'self' 'unsafe-inline'; report-to /csp-report-endpoint/")
-            headers.frameOptions { frameOptions -> frameOptions.sameOrigin() }
-            headers.referrerPolicy { referrer ->
-                referrer.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN)
+            .oauth2ResourceServer { it.jwt(withDefaults()) }
+            // XSRF-TOKEN cookie that Angular's HttpClient reads and sends back as an X-XSRF-TOKEN header
+            .csrf { it.spa() }
+            .addFilterAfter(SpaWebFilter(), BasicAuthenticationFilter::class.java)
+            .headers { headers ->
+                headers.contentSecurityPolicy { csp ->
+                    csp.policyDirectives("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+                            "img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'")
+                }
+                headers.frameOptions { it.deny() }
+                headers.referrerPolicy { it.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.STRICT_ORIGIN_WHEN_CROSS_ORIGIN) }
+                headers.permissionsPolicyHeader { it.policy("geolocation=(self), microphone=(), accelerometer=(), camera=()") }
             }
-            headers.permissionsPolicy { permissions ->
-                permissions.policy("camera=(), fullscreen=(self), geolocation=(), gyroscope=(), " +
-                        "magnetometer=(), microphone=(), midi=(), payment=(), sync-xhr=()")
-            }
-        }
 
         return http.build()
     }
-
-    ...
 }
 ----
 
@@ -813,6 +769,7 @@ fun user(@AuthenticationPrincipal user: OidcUser?): OidcUser? {
 
 Previously, Angular handled logout. Add a `LogoutController` that will handle expiring the session as well as sending a logout URL back to Angular so it can sign out from Auth0.
 
+// source: notes-api/src/main/kotlin/com/example/notes/LogoutController.kt
 [source,kotlin]
 .notes-api/src/main/kotlin/.../notes/LogoutController.kt
 ----
@@ -830,7 +787,7 @@ import org.springframework.web.bind.annotation.RestController
 class LogoutController(clientRegistrationRepository: ClientRegistrationRepository) {
 
     val registration: ClientRegistration =
-        clientRegistrationRepository.findByRegistrationId("auth0")
+        clientRegistrationRepository.findByRegistrationId("auth0")!!
 
     @PostMapping("/api/logout")
     fun logout(request: HttpServletRequest): ResponseEntity<*> {
@@ -839,7 +796,7 @@ class LogoutController(clientRegistrationRepository: ClientRegistrationRepositor
         val logoutUrl =
             "${issuerUri}v2/logout?client_id=${registration.clientId}&returnTo=${originUrl}"
         request.session.invalidate()
-        return ResponseEntity.ok().body(java.util.Map.of("logoutUrl", logoutUrl))
+        return ResponseEntity.ok().body(mapOf("logoutUrl" to logoutUrl))
     }
 }
 ----
@@ -852,8 +809,6 @@ Add a `server.port` property to `application-prod.properties` that uses a `PORT`
 ----
 server.port=${PORT:8080}
 ----
-
-Because there won't be any cross-domain requests, you can also remove the `corsConfigurationSource` bean, the `allowedOrigins` variable, and associated imports in `SecurityConfiguration.kt`.
 
 === Modify Gradle to Build a JAR with Angular Included
 
@@ -868,19 +823,20 @@ import com.github.gradle.node.npm.task.NpxTask
 
 plugins {
     ...
-    id("com.github.node-gradle.node") version "3.5.1"
+    id("com.github.node-gradle.node") version "7.1.0"
     ...
 }
 ----
 
-Then, define the location of your Angular app and configuration for the Node plugin. I added this at the bottom of the file.
+Then, define the location of your Angular app and configuration for the Node plugin. I added this at the bottom of the file. With `download.set(true)`, the plugin downloads this version of Node.js, so the build doesn't depend on the one you have installed.
 
 [source,kotlin]
 ----
 val spa = "${projectDir}/../notes"
 
 node {
-    version.set("18")
+    download.set(true)
+    version.set("24.22.1")
     nodeProjectDir.set(file(spa))
 }
 ----
@@ -907,7 +863,7 @@ tasks.processResources {
     rename("application-${profile}.properties", "application.properties")
     if (profile == "prod") {
         dependsOn(buildWeb)
-        from("${spa}/dist/notes") {
+        from("${spa}/dist/notes/browser") {
             into("static")
         }
     }
@@ -918,8 +874,8 @@ Now you should be able to combine both apps when running `./gradlew bootJar -Ppr
 
 [source,shell]
 ----
-docker-compose -f src/main/docker/postgresql.yml up -d
-java -jar build/libs/*.jar
+docker compose -f src/main/docker/postgresql.yml up -d
+java -jar build/libs/notes-api-0.0.1-SNAPSHOT.jar
 ----
 
 Congrats! You modified your Angular and Spring Boot apps to be packaged together and implemented the most secure form of OAuth 2.0 to boot!
@@ -938,7 +894,7 @@ To add Jib support, add its Gradle plugin.
 ----
 plugins {
     ...
-    id("com.google.cloud.tools.jib") version "3.3.1"
+    id("com.google.cloud.tools.jib") version "3.5.4"
 }
 ----
 
@@ -950,7 +906,7 @@ jib {
     from {
         platforms {
             platform {
-                architecture = (project.properties["jibArchitecture"] ?: "amd64").toString()
+                architecture = (findProperty("jibArchitecture") ?: "amd64").toString()
                 os = "linux"
             }
         }
@@ -960,6 +916,8 @@ jib {
     }
     container {
         environment = mapOf("SPRING_PROFILES_ACTIVE" to profile)
+        // Use only the C1 compiler: much faster startup on a small CPU, at some cost to peak throughput
+        jvmFlags = listOf("-XX:TieredStopAtLevel=1")
     }
 }
 ----
@@ -986,7 +944,7 @@ docker run --publish=8080:8080 <your-username>/bootiful-angular
 
 However, Spring Boot won't start because you haven't configured the Auth0 environment variables. You could pass them in on the command line, but specifying them in a file is easier.
 
-You can https://docs.docker.com/compose/compose-file/#env_file[use Docker Compose and its `env_file` option] to specify environment variables.
+You can use https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/[Docker Compose and a `.env` file] to specify environment variables.
 
 Docker Compose reads the same format as your `.env` file, so copy it next to `app.yml`.
 
@@ -999,7 +957,6 @@ Create a `src/main/docker/app.yml` file that configures your app to set environm
 
 [source,yaml]
 ----
-version: '3.8'
 services:
   boot-app:
     image: <your-username>/bootiful-angular
@@ -1019,24 +976,11 @@ services:
       service: notes-postgresql
 ----
 
-Docker Compose expects the `.env` file to be in the directory you run `docker-compose` from, so you have two choices:
-
-1. Navigate to the `src/main/docker` directory before running `docker-compose`
-2. Create a symlink to `.env` in your root directory: `ln -s src/main/docker/.env`
-
-If you choose option #1, run:
+Docker Compose reads the `.env` file next to `app.yml`, so you can start everything from the `notes-api` directory.
 
 [source,shell]
 ----
-cd src/main/docker
-docker-compose -f app.yml up
-----
-
-Option #2 looks like this:
-
-[source,shell]
-----
-docker-compose -f src/main/docker/app.yml up
+docker compose -f src/main/docker/app.yml up
 ----
 
 === Deploy Your Spring Boot + Angular Container to Docker Hub
@@ -1062,7 +1006,7 @@ heroku create
 git remote add jib https://git.heroku.com/<your-new-app>.git
 ----
 
-At this point, you can use the PostgreSQL add-on you already configured. If you'd like to do this, use `addons:attach` instead of `addons:create` in the following command. Since the PostgreSQL add-on is free, I will just show how to create a new one.
+At this point, you can use the PostgreSQL add-on you already configured. If you'd like to do this, use `addons:attach` instead of `addons:create` in the following command. Heroku Postgres isn't free, so attaching your existing database saves money; I'll show how to create a new one.
 
 Add PostgreSQL to this app and configure it for Spring Boot using the following commands:
 
@@ -1489,7 +1433,7 @@ Unfortunately, `pack` doesn't have great support for monorepos (especially in su
 
 On the upside, Spring Boot's built-in support for creating Docker images works splendidly!
 
-=== Easy Docker Images with Spring Boot 2.3
+=== Easy Docker Images with Spring Boot
 
 https://spring.io/blog/2020/05/15/spring-boot-2-3-0-available-now[Spring Boot 2.3.0] added built-in Docker support. This support leverages Cloud Native Buildpacks, just like the `pack` CLI.
 
@@ -1507,7 +1451,7 @@ Build and run the image with the commands below.
 [source,shell]
 ----
 ./gradlew bootBuildImage --imageName <your-username>/bootiful-angular -Pprod
-docker-compose -f src/main/docker/app.yml up
+docker compose -f src/main/docker/app.yml up
 ----
 
 You should be able to navigate to `http://localhost:8080`, log in, and add notes.
