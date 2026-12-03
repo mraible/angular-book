@@ -18,7 +18,7 @@ image::angular-spring-boot/bootiful-angular.png[Bootiful Angular, 800, scaledwid
 
 == What's New in Angular?
 
-Angular 15 is the version of Angular used in this book. It adds support for standalone components and optimized images using the `ngSrc` attribute. You can read more about its new features on the https://blog.angular.io/angular-v15-is-now-available-df7be7f2f4c8[Angular Blog].
+This book uses Angular 22. Recent releases made standalone components the default, and added signals for reactive state and built-in control flow (`@if`, `@for`) in templates. You'll use all three in this chapter. See https://angular.dev/reference/releases[Angular's release page] for what's in each version.
 
 [TIP]
 ====
@@ -32,9 +32,9 @@ ng update @angular/cli @angular/core
 
 == What's New in Spring Boot?
 
-Spring Boot 3.0 was released in November 2022. It requires Java 17, supports native images by default with GraalVM, improves observability with Micrometer, and adds support for Jakarta EE 10. You can read more about its new features on the https://spring.io/blog/2022/11/24/spring-boot-3-0-goes-ga[Spring Blog].
+Spring Boot 4.0 was released in November 2025. It's built on Spring Framework 7 and Jakarta EE 11, and it still requires Java 17 or later. See the https://spring.io/projects/spring-boot[Spring Boot project page] for its release notes.
 
-In this chapter, I'll show you how to build a note-taking application with Angular 15 and Spring Boot 3. Along the way, I'll do my best to weave in security tips and advice on how to make your apps more secure.
+In this chapter, I'll show you how to build a note-taking application with Angular 22 and Spring Boot 4. Along the way, I'll do my best to weave in security tips and advice on how to make your apps more secure.
 
 The Angular and Spring Boot projects release major versions every six months. Since Java does, too, this book might be a release or two behind when you're reading this. Both projects have great track records for backward compatibility, so there's a good chance everything will work on newer versions.
 
@@ -45,7 +45,7 @@ endif::[]
 
 **Prerequisites:**
 
-* https://nodejs.org/[Node 18]+
+* https://nodejs.org/[Node 24]+
 * https://adoptium.net/[Java 17]+
 * https://httpie.io/docs#installation[HTTPie]
 
@@ -53,18 +53,16 @@ To install Node and Java on a Mac, Linux, or Windows Subsystem for Linux (WSL), 
 
 [source,shell]
 ----
-brew install node
-brew tap AdoptOpenJDK/openjdk
-brew cask install adoptopenjdk17
+brew install node openjdk@17
 ----
 
-You can also use https://sdkman.io[SDKMAN!] to install Java 17.
+You can also use https://sdkman.io[SDKMAN!] to install Java.
 
 [source,shell]
 ----
 sdk install java
 ----
-// when last tested, this installs 17.0.6-tem
+
 If you like to live on the bleeding edge, the latest version of the JDK should work too.
 
 The previous section was an intro to Angular and showed you how it works without a back end. In this section, you'll create a new app that's more of a _real-world_ application.
@@ -75,17 +73,17 @@ You should have installed the Angular CLI in the previous section. If you did no
 
 [source,shell]
 ----
-npm install -g @angular/cli@15
+npm install -g @angular/cli@22.3.0
 ----
 
 Then, create a directory on your hard drive called `angular-spring-boot`. Open a terminal window and navigate to this directory. Run the `ng new` command from Angular CLI to create a new Angular application.
 
 [source,shell]
 ----
-ng new notes --routing --style css
+ng new notes --routing --style css --ssr=false --ai-config=none
 ----
 
-In this command, `--routing` installs the Angular router, and `--style css` makes it use CSS (as opposed to Sass and Less) for stylesheets.
+In this command, `--routing` installs the Angular router, and `--style css` makes it use CSS (as opposed to Sass and Less) for stylesheets. The last two options answer questions the CLI would otherwise ask: this app doesn't use server-side rendering, and it doesn't need configuration files for AI coding tools.
 
 Depending on your internet speed and hardware, this process will take a minute or two. Once it's finished, navigate into the directory and run `ng serve`.
 
@@ -250,7 +248,7 @@ Now that you've created a secure Angular app let's create a Spring Boot app to s
 
 == Create a Spring Boot App
 
-The good folks at VMWare created https://start.spring.io[start.spring.io] to help you create Spring Boot apps quickly with minimal fuss. This site is a Spring Boot app with a REST API you can use with HTTPie.
+The Spring team created https://start.spring.io[start.spring.io] to help you create Spring Boot apps quickly with minimal fuss. This site is a Spring Boot app with a REST API you can use with HTTPie.
 
 Kotlin is an intriguing language for Spring developers because it reduces boilerplate code and allows succinct, effective code. Kotlin is 100% interoperable with Java, so you can continue to use the Java libraries and frameworks you know and love. Not only that, but Spring has first-class support for Kotlin.
 
@@ -340,7 +338,7 @@ TIP: If you don't get prompted, it's because you're already logged in. Try it in
 
 Your Spring Boot API is now secure, and it's configured to look for an `Authorization` header with an access token in it. Spring Boot configures your API as an OAuth 2.0 resource server because the `spring.security.oauth2.resourceserver.jwt.issuer-uri` property is set, and it enables login because there's a client registration.
 
-To override the default configuration, create a `SecurityConfiguration.kt` class in the same directory as `DemoApplication.kt`:
+To override the default configuration, create a `SecurityConfiguration.kt` class in the same directory as `NotesApiApplication.kt`:
 
 [source,kotlin]
 .notes-api/src/main/kotlin/com/example/notes/SecurityConfiguration.kt
@@ -381,10 +379,10 @@ class SecurityConfiguration {
 
 === Spring Data REST
 
-Start by creating a new `Note` entity in `DemoApplication.kt`.
+Start by creating a new `Note` entity in `NotesApiApplication.kt`.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/com/example/notes/DemoApplication.kt
+.notes-api/src/main/kotlin/com/example/notes/NotesApiApplication.kt
 ----
 package com.example.notes
 
@@ -396,10 +394,10 @@ import jakarta.persistence.GeneratedValue
 import jakarta.persistence.Id
 
 @SpringBootApplication
-class DemoApplication
+class NotesApiApplication
 
 fun main(args: Array<String>) {
-    runApplication<DemoApplication>(*args)
+    runApplication<NotesApiApplication>(*args)
 }
 
 @Entity
@@ -437,7 +435,7 @@ class AddUserToNote {
 
     @HandleBeforeCreate
     fun handleCreate(note: Note) {
-        val username: String = SecurityContextHolder.getContext().authentication.name
+        val username: String = SecurityContextHolder.getContext().authentication!!.name
         note.username = username
         println("Creating note: $note")
     }
@@ -487,7 +485,7 @@ Note(id=2, title=Note 2, text=null, username=user)
 Note(id=3, title=Note 3, text=null, username=user)
 ----
 
-Create a `UserController.kt` class (in the same directory as `DemoApplication.kt`) and use it to filter notes by the currently logged-in user. While you're at it, add a `/user` endpoint that returns the user's information.
+Create a `UserController.kt` class (in the same directory as `NotesApiApplication.kt`) and use it to filter notes by the currently logged-in user. While you're at it, add a `/user` endpoint that returns the user's information.
 
 [source,kotlin]
 .notes-api/src/main/kotlin/com/example/notes/UserController.kt
@@ -579,132 +577,342 @@ Now that your API is working, it's time to develop a UI with Angular!
 
 == CRUD in Angular
 
-Angular Schematics is a workflow tool that allows you to manipulate any project that has a `package.json`. Angular CLI is based on Schematics. There's even an https://github.com/manfredsteyer/angular-crud[Angular CRUD] schematic!
-
-Angular CRUD allows you to generate CRUD (create, read, update, and delete) screens and associated files from JSON.
-
-In your Angular `notes` app, install `angular-crud` using npm:
+CRUD stands for create, read, update, and delete: the four things you'll do with notes. Use the Angular CLI to generate a model, a service that talks to your API, and components to list and edit notes.
 
 [source,shell]
 ----
-npm i -D angular-crud@3
+ng g interface note/note
+ng g service note/note-service
+ng g component note/note-list
+ng g component note/note-edit
 ----
 
-Then create a `src/app/note` directory.
+You'll see the files it creates:
 
 [source,shell]
 ----
-mkdir -p src/app/note
+CREATE src/app/note/note.ts (26 bytes)
+CREATE src/app/note/note-service.spec.ts (346 bytes)
+CREATE src/app/note/note-service.ts (82 bytes)
+CREATE src/app/note/note-list/note-list.css (0 bytes)
+CREATE src/app/note/note-list/note-list.spec.ts (547 bytes)
+CREATE src/app/note/note-list/note-list.ts (196 bytes)
+CREATE src/app/note/note-list/note-list.html (24 bytes)
+CREATE src/app/note/note-edit/note-edit.css (0 bytes)
+CREATE src/app/note/note-edit/note-edit.spec.ts (547 bytes)
+CREATE src/app/note/note-edit/note-edit.ts (196 bytes)
+CREATE src/app/note/note-edit/note-edit.html (24 bytes)
 ----
 
-Then, in that directory, create a `model.json` file that defines metadata used when generating files.
+Define the fields of a note in `note.ts`. They match the `Note` entity in your Spring Boot app.
 
-[source,json]
-.src/app/note/model.json
+// source: notes/src/app/note/note.ts
+[source,typescript]
+.src/app/note/note.ts
 ----
-{
-  "title": "Notes",
-  "entity": "note",
-  "api": {
-    "url": "http://localhost:8080/api/notes"
-  },
-  "filter": [
-    "title"
-  ],
-  "fields": [
-    {
-      "name": "id",
-      "label": "Id",
-      "isId": true,
-      "readonly": true,
-      "type": "number"
-    },
-    {
-      "name": "title",
-      "type": "string",
-      "label": "Title"
-    },
-    {
-      "name": "text",
-      "type": "string",
-      "label": "Text"
-    }
-  ]
+export interface Note {
+  id?: number;
+  title: string;
+  text: string;
 }
 ----
 
-Then, run the command below to generate CRUD screens.
+`NoteService` calls your API. Spring Data REST serves notes at `/api/notes`, and `find()` calls the `/user/notes` endpoint you wrote, so you only see your own notes.
 
-[source,shell]
-----
-ng g angular-crud:crud-module note --style bootstrap
-----
-
-You will see the following output:
-
-[source,shell]
-----
-CREATE src/app/note/note-filter.ts (42 bytes)
-CREATE src/app/note/note.module.ts (659 bytes)
-CREATE src/app/note/note.routes.ts (346 bytes)
-CREATE src/app/note/note.service.spec.ts (607 bytes)
-CREATE src/app/note/note.service.ts (1774 bytes)
-CREATE src/app/note/note.ts (72 bytes)
-CREATE src/app/note/note-edit/note-edit.component.html (1007 bytes)
-CREATE src/app/note/note-edit/note-edit.component.spec.ts (978 bytes)
-CREATE src/app/note/note-edit/note-edit.component.ts (1527 bytes)
-CREATE src/app/note/note-list/note-list.component.html (1601 bytes)
-CREATE src/app/note/note-list/note-list.component.spec.ts (978 bytes)
-CREATE src/app/note/note-list/note-list.component.ts (1116 bytes)
-UPDATE src/app/app.module.ts (540 bytes)
-----
-
-This schematic creates a `NotesModule`, routes a service to communicate with the API, and list/edit screens for viewing and editing notes. Open the generated `note.routes.ts` file, and protect the routes it creates with `AuthGuard`.
-
+// source: notes/src/app/note/note-service.ts
 [source,typescript]
-.src/app/note/note.routes.ts
+.src/app/note/note-service.ts
+----
+import { HttpClient } from '@angular/common/http';
+import { Service, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { Note } from './note';
+
+@Service()
+export class NoteService {
+  private readonly http = inject(HttpClient);
+  private readonly api = 'http://localhost:8080/api/notes';
+
+  find(title = ''): Observable<Note[]> {
+    return this.http.get<Note[]>('http://localhost:8080/user/notes', { params: { title } });
+  }
+
+  findById(id: string): Observable<Note> {
+    return this.http.get<Note>(`${this.api}/${id}`);
+  }
+
+  save(note: Note): Observable<Note> {
+    return note.id
+      ? this.http.put<Note>(`${this.api}/${note.id}`, note)
+      : this.http.post<Note>(this.api, note);
+  }
+
+  delete(note: Note): Observable<void> {
+    return this.http.delete<void>(`${this.api}/${note.id}`);
+  }
+}
+----
+
+`NoteList` loads your notes when it starts and lets you search and delete them. It keeps them in a _signal_, so Angular updates the page whenever the list changes.
+
+// source: notes/src/app/note/note-list/note-list.ts
+[source,typescript]
+.src/app/note/note-list/note-list.ts
+----
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { Note } from '../note';
+import { NoteService } from '../note-service';
+
+@Component({
+  selector: 'app-note-list',
+  imports: [FormsModule, RouterLink],
+  templateUrl: './note-list.html',
+  styleUrl: './note-list.css',
+})
+export class NoteList implements OnInit {
+  private readonly noteService = inject(NoteService);
+
+  protected title = '';
+  protected readonly notes = signal<Note[]>([]);
+  protected readonly feedback = signal<{ type: string; message: string } | null>(null);
+
+  ngOnInit(): void {
+    this.search();
+  }
+
+  search(): void {
+    this.noteService.find(this.title).subscribe({
+      next: notes => this.notes.set(notes),
+      error: () => this.feedback.set({ type: 'warning', message: 'Error loading notes.' }),
+    });
+  }
+
+  delete(note: Note): void {
+    if (confirm('Are you sure?')) {
+      this.noteService.delete(note).subscribe({
+        next: () => {
+          this.feedback.set({ type: 'success', message: 'Delete was successful!' });
+          this.search();
+        },
+        error: () => this.feedback.set({ type: 'warning', message: 'Error deleting.' }),
+      });
+    }
+  }
+}
+----
+
+Its template shows a search form, a table of notes, and an alert when something goes wrong.
+
+// source: notes/src/app/note/note-list/note-list.html
+[source,html]
+.src/app/note/note-list/note-list.html
+----
+<h2>Notes</h2>
+<form (ngSubmit)="search()">
+  <label for="title">Title:</label>
+  <input [(ngModel)]="title" id="title" name="title" />
+  <button type="submit">Search</button>
+  <a routerLink="/notes/new">New</a>
+</form>
+@if (feedback(); as feedback) {
+  <div class="alert alert-{{ feedback.type }}">{{ feedback.message }}</div>
+}
+@if (notes().length > 0) {
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Id</th>
+        <th scope="col">Title</th>
+        <th scope="col">Text</th>
+        <th scope="col"></th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (note of notes(); track note.id) {
+        <tr>
+          <td>{{ note.id }}</td>
+          <td>{{ note.title }}</td>
+          <td>{{ note.text }}</td>
+          <td>
+            <a [routerLink]="['/notes', note.id]">Edit</a>
+            <button (click)="delete(note)">Delete</button>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
+----
+
+`NoteEdit` loads the note whose ID is in the URL, or starts a blank one when the ID is `new`. The router passes the ID in as an input.
+
+// source: notes/src/app/note/note-edit/note-edit.ts
+[source,typescript]
+.src/app/note/note-edit/note-edit.ts
+----
+import { Component, OnInit, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import { Note } from '../note';
+import { NoteService } from '../note-service';
+
+@Component({
+  selector: 'app-note-edit',
+  imports: [FormsModule],
+  templateUrl: './note-edit.html',
+  styleUrl: './note-edit.css',
+})
+export class NoteEdit implements OnInit {
+  private readonly noteService = inject(NoteService);
+  private readonly router = inject(Router);
+
+  readonly id = input.required<string>();
+  protected note = signal<Note | null>(null);
+  protected readonly feedback = signal<{ type: string; message: string } | null>(null);
+
+  ngOnInit(): void {
+    if (this.id() === 'new') {
+      this.note.set({ title: '', text: '' });
+      return;
+    }
+    this.noteService.findById(this.id()).subscribe({
+      next: note => this.note.set(note),
+      error: () => this.feedback.set({ type: 'warning', message: 'Error loading.' }),
+    });
+  }
+
+  save(note: Note): void {
+    this.noteService.save(note).subscribe({
+      next: saved => {
+        this.note.set(saved);
+        this.feedback.set({ type: 'success', message: 'Save was successful!' });
+        setTimeout(() => this.router.navigate(['/notes']), 1000);
+      },
+      error: () => this.feedback.set({ type: 'warning', message: 'Error saving.' }),
+    });
+  }
+
+  cancel(): void {
+    this.router.navigate(['/notes']);
+  }
+}
+----
+
+// source: notes/src/app/note/note-edit/note-edit.html
+[source,html]
+.src/app/note/note-edit/note-edit.html
+----
+<h2>Note</h2>
+@if (feedback(); as feedback) {
+  <div class="alert alert-{{ feedback.type }}">{{ feedback.message }}</div>
+}
+@if (note(); as note) {
+  <form #editForm="ngForm" (ngSubmit)="save(note)">
+    <div>
+      <label>Id</label>
+      {{ note.id || 'n/a' }}
+    </div>
+    <div>
+      <label for="title">Title</label>
+      <input [(ngModel)]="note.title" id="title" name="title" required />
+    </div>
+    <div>
+      <label for="text">Text</label>
+      <input [(ngModel)]="note.text" id="text" name="text" />
+    </div>
+    <button type="submit" [disabled]="!editForm.form.valid">Save</button>
+    <button type="button" (click)="cancel()">Cancel</button>
+  </form>
+}
+----
+
+Add routes for the list and edit screens to `src/app/app.routes.ts`. Auth0's `authGuardFn` sends people to log in before they can see them.
+
+// source: notes/src/app/app.routes.ts
+[source,typescript]
+.src/app/app.routes.ts
 ----
 import { Routes } from '@angular/router';
-import { NoteListComponent } from './note-list/note-list.component';
-import { NoteEditComponent } from './note-edit/note-edit.component';
-import { AuthGuard } from '@auth0/auth0-angular';
+import { authGuardFn } from '@auth0/auth0-angular';
+import { Home } from './home/home';
+import { NoteEdit } from './note/note-edit/note-edit';
+import { NoteList } from './note/note-list/note-list';
 
-export const NOTE_ROUTES: Routes = [
+export const routes: Routes = [
+  { path: '', redirectTo: '/home', pathMatch: 'full' },
   {
-    path: 'notes',
-    component: NoteListComponent,
-    canActivate: [AuthGuard],
+    path: 'home',
+    component: Home,
   },
-  {
-    path: 'notes/:id',
-    component: NoteEditComponent,
-    canActivate: [AuthGuard]
-  }
+  { path: 'notes', component: NoteList, canActivate: [authGuardFn] },
+  { path: 'notes/:id', component: NoteEdit, canActivate: [authGuardFn] },
 ];
 ----
 
-Add a link to the `NoteListComponent` in `src/app/home/home.component.html`.
+For the router to pass the ID to `NoteEdit`, turn on component input binding in `src/app/app.config.ts`.
 
+[source,typescript]
+.src/app/app.config.ts
+----
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+...
+    provideRouter(routes, withComponentInputBinding()),
+----
+
+Add a link to the notes in `src/app/home/home.html`.
+
+// source: notes/src/app/home/home.html
 [source,html]
+.src/app/home/home.html
 ----
 <div>
-  <button *ngIf="(auth.isAuthenticated$ | async) === false" (click)="login()">Login</button>
-  <p><a routerLink="/notes" *ngIf="auth.isAuthenticated$ | async">View Notes</a></p>
-  <button *ngIf="auth.isAuthenticated$ | async" (click)="logout()">Logout</button>
+  @if ((auth.isAuthenticated$ | async) === false) {
+    <button (click)="login()" id="login">Login</button>
+  } @else {
+    <p><a routerLink="/notes">View Notes</a></p>
+    <button (click)="logout()" id="logout">Logout</button>
+  }
 </div>
 ----
 
-Change `src/app/app.component.html` to be as simple as it can be.
+Then add `RouterLink` to the `imports` in `src/app/home/home.ts`.
 
-[source,html]
+[source,typescript]
 ----
-<h1>{{ title }} app is running!</h1>
+import { RouterLink } from '@angular/router';
+...
+  imports: [AsyncPipe, RouterLink],
+----
 
-<router-outlet></router-outlet>
+Change `src/app/app.html` to be as simple as it can be.
+
+// source: notes/src/app/app.html
+[source,html]
+.src/app/app.html
+----
+<h1>{{ title() }} app is running!</h1>
+
+<router-outlet />
 ----
 
 [.text-left]
-TIP: If you want `npm test` to pass after modifying this template, you'll need to change `app.component.spec.ts` to look for `querySelector('h1')` instead of `querySelector('.content span')`.
+TIP: If you want `npm test` to pass after modifying this template, change the test in `app.spec.ts` to expect `notes app is running!` in the `h1`.
+
+The generated tests for the service and components need an `HttpClient` and a router to run. Add providers for them to `note-service.spec.ts`, `note-list.spec.ts`, and `note-edit.spec.ts`.
+
+[source,typescript]
+.src/app/note/note-list/note-list.spec.ts
+----
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
+...
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+----
+
+`note-service.spec.ts` doesn't need the router, and `note-edit.spec.ts` needs an ID too. Set it after creating the component: `fixture.componentRef.setInput('id', 'new');`.
 
 Run `ng serve` (and make sure your Spring Boot app is running, too).
 
@@ -733,21 +941,7 @@ Add a new note, and you'll see a message like this in your back-end console.
 Creating note: Note(id=null, title=1st note, text=Wahoo!, username=auth0|61bcbc76f64d4a0072af8a1d)
 ----
 
-You still won't see notes in the list. You need to change the `NoteService` to call the `/user/notes` endpoint to get your notes.
-
-[source,typescript]
-.notes/src/app/note/note.service.ts
-----
-find(filter: NoteFilter): Observable<Note[]> {
-  const params = {
-    'title': filter.title,
-  };
-  const userNotes = 'http://localhost:8080/user/notes';
-  return this.http.get<Note[]>(userNotes, {params, headers});
-}
-----
-
-Now you'll see your notes listed. Nice work!
+Your new note shows up in the list. Nice work!
 
 .Notes User List
 image::angular-spring-boot/notes-user-list.png[Notes User List, 800, scaledwidth="100%", align=center]
@@ -779,144 +973,13 @@ provideHttpClient(withInterceptors([authHttpInterceptorFn])),
 
 Your notes return. Click the `notes` request again and look at its *Request Headers*. You'll see `Authorization: Bearer eyJ...`. That's the access token Auth0 gave your Angular app when you logged in, and the interceptor sends it with every API call.
 
-You might be wondering how the `NoteListComponent` works. It loads the user's notes from the `NoteService` when the component initializes and also contains `select()` and `delete()` methods. It can talk to your secured Spring Boot API because the aforementioned `AuthInterceptor` adds an access token to the request.
-
-[source,typescript]
-.src/app/note/note-list/note-list.component.ts
-----
-import { Component, OnInit } from '@angular/core';
-import { NoteFilter } from '../note-filter';
-import { NoteService } from '../note.service';
-import { Note } from '../note';
-
-@Component({
-  selector: 'app-note',
-  templateUrl: 'note-list.component.html'
-})
-export class NoteListComponent implements OnInit {
-
-  filter = new NoteFilter();
-  selectedNote!: Note;
-  feedback: any = {};
-
-  get noteList(): Note[] {
-    return this.noteService.noteList;
-  }
-
-  constructor(private noteService: NoteService) {
-  }
-
-  ngOnInit() {
-    this.search();
-  }
-
-  search(): void {
-    this.noteService.load(this.filter);
-  }
-
-  select(selected: Note): void {
-    this.selectedNote = selected;
-  }
-
-  delete(note: Note): void {
-    if (confirm('Are you sure?')) {
-      this.noteService.delete(note).subscribe({
-        next: () => {
-          this.feedback = {type: 'success', message: 'Delete was successful!'};
-          setTimeout(() => {
-            this.search();
-          }, 1000);
-        },
-        error: err => {
-          this.feedback = {type: 'warning', message: 'Error deleting.'};
-        }
-      });
-    }
-  }
-}
-----
-
-The **Edit** link in this component's template links to the `NoteEditComponent`.
-
-[source,html]
-----
-<a [routerLink]="['../notes', item.id ]" class="btn btn-secondary">Edit</a>
-----
-
-The `NoteEditComponent` has methods for loading a note, saving a note, and canceling.
-
-[source,typescript]
-----
-import { Component, OnInit } from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
-import { NoteService } from '../note.service';
-import { Note } from '../note';
-import { map, switchMap } from 'rxjs/operators';
-import { of } from 'rxjs';
-
-@Component({
-  selector: 'app-note-edit',
-  templateUrl: './note-edit.component.html'
-})
-export class NoteEditComponent implements OnInit {
-
-  id!: string;
-  note!: Note;
-  feedback: any = {};
-
-  constructor(
-    private route: ActivatedRoute,
-    private router: Router,
-    private noteService: NoteService) {
-  }
-
-  ngOnInit() {
-    this
-      .route
-      .params
-      .pipe(
-        map(p => p['id']),
-        switchMap(id => {
-          if (id === 'new') { return of(new Note()); }
-          return this.noteService.findById(id);
-        })
-      )
-      .subscribe({
-        next: note => {
-          this.note = note;
-          this.feedback = {};
-        },
-        error: err => {
-          this.feedback = {type: 'warning', message: 'Error loading'};
-        }
-      });
-  }
-
-  save() {
-    this.noteService.save(this.note).subscribe({
-      next: note => {
-        this.note = note;
-        this.feedback = {type: 'success', message: 'Save was successful!'};
-        setTimeout(async () => {
-          await this.router.navigate(['/notes']);
-        }, 1000);
-      },
-      error: err => {
-        this.feedback = {type: 'warning', message: 'Error saving'};
-      }
-    });
-  }
-
-  async cancel() {
-    await this.router.navigate(['/notes']);
-  }
-}
-----
-
 === Fix the Note Edit Feature
 
-One of the problems with the `NoteEditComponent` is it assumes the API returns an ID. Since Spring Data REST uses HATEOS by default, it returns links instead of IDs. You can change this default to return IDs by creating a `RestConfiguration` class in your Spring Boot app. You might notice you can also configure the base path in this class, instead of in `application.properties`.
+Click **Edit** on one of your notes. The **Id** shows `n/a`, and if you save it, you get a second note instead of an update. Spring Data REST leaves IDs out of the JSON it returns, so `NoteEdit` doesn't know which note it loaded, and `NoteService.save()` creates a new one.
 
+Tell Spring Data REST to include note IDs by creating a `RestConfiguration` class in your Spring Boot app. You can configure the base path in this class too, instead of in `application.properties`.
+
+// source: notes-api/src/main/kotlin/com/example/notes/RestConfiguration.kt
 [source,kotlin]
 .notes-api/src/main/kotlin/com/example/notes/RestConfiguration.kt
 ----
@@ -931,49 +994,16 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry
 class RestConfiguration : RepositoryRestConfigurer {
 
     override fun configureRepositoryRestConfiguration(
-        config: RepositoryRestConfiguration?,
-        cors: CorsRegistry?
+        config: RepositoryRestConfiguration,
+        cors: CorsRegistry
     ) {
-        config?.exposeIdsFor(Note::class.java)
-        config?.setBasePath("/api")
+        config.exposeIdsFor(Note::class.java)
+        config.setBasePath("/api")
     }
 }
 ----
 
-Another option is to modify the Angular side of things. Since the ID is passed into the `NoteEditComponent`, you can set it as a local variable, then set it on the note after it's returned. Here's a diff of what changes need to be made in `notes/src/app/note/note-edit/note-edit.component.ts`.
-
-[source,diff]
-----
---- a/note/note-edit/note-edit.component.ts
-+++ b/note/note-edit/note-edit.component.ts
-@@ -29,12 +29,14 @@ export class NoteEditComponent implements OnInit {
-         map(p => p['id']),
-         switchMap(id => {
-           if (id === 'new') { return of(new Note()); }
-+          this.id = id;
-           return this.noteService.findById(id);
-         })
-       )
-       .subscribe({
-         next: note => {
-           this.note = note;
-+          this.note.id = +note.id
-           this.feedback = {};
-         },
-         error: err => {
-@@ -47,6 +49,7 @@ export class NoteEditComponent implements OnInit {
-     this.noteService.save(this.note).subscribe({
-       next: note => {
-         this.note = note;
-+        this.note.id = +this.id;
-         this.feedback = {type: 'success', message: 'Save was successful!'};
-         setTimeout(async () => {
-           await this.router.navigate(['/notes']);
-----
-
-In this example, you might notice `this.note.id = +note.id`. The `+` converts the string parameter to a number.
-
-In the final example for this chapter, I opted to return IDs from my Spring Boot API.
+Restart your Spring Boot app, and editing a note updates it.
 
 == Mocking Spring Security's OIDC Configuration
 
@@ -1039,13 +1069,13 @@ class MockSecurityConfiguration {
     }
 
     @Bean
-    fun authorizedService(registration: ClientRegistrationRepository?):
+    fun authorizedService(registration: ClientRegistrationRepository):
         OAuth2AuthorizedClientService {
         return InMemoryOAuth2AuthorizedClientService(registration)
     }
 
     @Bean
-    fun authorizedRepository(client: OAuth2AuthorizedClientService?):
+    fun authorizedRepository(client: OAuth2AuthorizedClientService):
         OAuth2AuthorizedClientRepository {
         return AuthenticatedPrincipalOAuth2AuthorizedClientRepository(client)
     }
@@ -1056,18 +1086,18 @@ class MockSecurityConfiguration {
 }
 ----
 
-Then, modify `DemoApplicationTests.kt` to use this class.
+Then, modify `NotesApiApplicationTests.kt` to use this class.
 
 [source,kotlin]
-.notes-api/src/test/kotlin/com/example/notes/DemoApplicationTests.kt
+.notes-api/src/test/kotlin/com/example/notes/NotesApiApplicationTests.kt
 ----
 package com.example.notes
 
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
 
-@SpringBootTest(classes = [DemoApplication::class, MockSecurityConfiguration::class])
-class DemoApplicationTests {
+@SpringBootTest(classes = [NotesApiApplication::class, MockSecurityConfiguration::class])
+class NotesApiApplicationTests {
 
     @Test
     fun contextLoads() {
