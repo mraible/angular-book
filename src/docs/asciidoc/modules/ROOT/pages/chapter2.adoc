@@ -124,7 +124,7 @@ auth0 apps create \
 
 When you create Single Page Applications (SPAs) with the Auth0 CLI, authorization code flow with PKCE (Proof Key for Code Exchange) is selected by default. This setting provides the maximum level of security you can currently have for single-page apps when using OIDC for auth.
 
-TIP: To learn more about PKCE (pronounced "`pixy`"), see link:https://developer.okta.com/blog/2019/08/22/okta-authjs-pkce[Implement the OAuth 2.0 Authorization Code with PKCE Flow].
+TIP: To learn more about PKCE (pronounced "`pixy`"), see link:https://oauth.net/2/pkce/[PKCE on OAuth.net].
 
 Install the https://github.com/auth0/auth0-angular[Auth0 Angular SDK] and generate a home page for the login and logout buttons.
 
