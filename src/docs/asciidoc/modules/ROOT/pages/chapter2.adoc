@@ -124,94 +124,110 @@ auth0 apps create \
 
 When you create Single Page Applications (SPAs) with the Auth0 CLI, authorization code flow with PKCE (Proof Key for Code Exchange) is selected by default. This setting provides the maximum level of security you can currently have for single-page apps when using OIDC for auth.
 
-TIP: To learn more about PKCE (pronounced "`pixy`"), see link:https://developer.okta.com/blog/2019/08/22/okta-authjs-pkce[Implement the OAuth 2.0 Authorization Code with PKCE Flow].
+TIP: To learn more about PKCE (pronounced "`pixy`"), see link:https://oauth.net/2/pkce/[PKCE on OAuth.net].
 
-Copy your client ID and issuer URI (from the Auth0 CLI's output) into the following command.
+Install the https://github.com/auth0/auth0-angular[Auth0 Angular SDK] and generate a home page for the login and logout buttons.
 
 [source,shell]
 ----
-ng add @oktadev/schematics --auth0 --issuer=$issuer --clientId=$clientId
+npm i -E @auth0/auth0-angular@2.15.0
+ng g component home
 ----
 
-This command adds Auth0's Angular SDK and configures OIDC authentication for your app.
-
-.OktaDev Schematics in Action
-image::angular-spring-boot/oktadev-schematics.png[OktaDev Schematics in Action, 800, scaledwidth="100%", align=center]
-
-The process creates a `home.component.ts` that has authentication logic, as well as a template that renders login and logout buttons.
+Add the SDK to your app's providers, using the domain and client ID from the Auth0 CLI's output. The HTTP interceptor adds an access token to requests that match its `allowedList`, and the `audience` makes that token valid for your Spring Boot API.
 
 [source,typescript]
-.src/app/home/home.component.ts
+.src/app/app.config.ts
 ----
-import { Component, Inject } from '@angular/core';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { authHttpInterceptorFn, provideAuth0 } from '@auth0/auth0-angular';
+...
+
+export const appConfig: ApplicationConfig = {
+  providers: [
+    ...
+    provideHttpClient(withInterceptors([authHttpInterceptorFn])),
+    provideAuth0({
+      domain: '<your-auth0-domain>',
+      clientId: '<your-client-id>',
+      authorizationParams: {
+        redirect_uri: window.location.origin + '/home',
+        audience: 'https://<your-auth0-domain>/api/v2/',
+      },
+      httpInterceptor: {
+        allowedList: ['http://localhost:8080/*'],
+      },
+    }),
+  ],
+};
+----
+
+Add routes for the home page to `src/app/app.routes.ts`.
+
+[source,typescript]
+----
+export const routes: Routes = [
+  { path: '', redirectTo: '/home', pathMatch: 'full' },
+  { path: 'home', component: Home },
+];
+----
+
+Inject the SDK's `AuthService` in `Home` and add methods to log in and out.
+
+[source,typescript]
+.src/app/home/home.ts
+----
+import { Component, inject } from '@angular/core';
+import { AsyncPipe, DOCUMENT } from '@angular/common';
 import { AuthService } from '@auth0/auth0-angular';
-import { DOCUMENT } from '@angular/common';
 
 @Component({
   selector: 'app-home',
-  templateUrl: './home.component.html',
-  styleUrls: ['./home.component.css']
+  imports: [AsyncPipe],
+  templateUrl: './home.html',
+  styleUrl: './home.css',
 })
-export class HomeComponent {
-
-  constructor(public auth: AuthService, @Inject(DOCUMENT) private doc: Document) {
-  }
+export class Home {
+  protected readonly auth = inject(AuthService);
+  private readonly doc = inject(DOCUMENT);
 
   login(): void {
     this.auth.loginWithRedirect();
   }
 
   logout(): void {
-    this.auth.logout({
-      logoutParams: {
-        returnTo: this.doc.location.origin
-      }
-    });
+    this.auth.logout({ logoutParams: { returnTo: this.doc.location.origin } });
   }
 }
 ----
 
+Render login and logout buttons in its template.
+
 [source,html]
-.src/app/home/home.component.html
+.src/app/home/home.html
 ----
 <div>
-  <button *ngIf="(auth.isAuthenticated$ | async) === false"
-    (click)="login()">Login</button>
-  <button *ngIf="auth.isAuthenticated$ | async"
-    (click)="logout()">Logout</button>
+  @if ((auth.isAuthenticated$ | async) === false) {
+    <button (click)="login()" id="login">Login</button>
+  } @else {
+    <button (click)="logout()" id="logout">Logout</button>
+  }
 </div>
 ----
 
-The `auth-routing.module.ts` configures an `HttpInterceptor` and its `allowedList` to add an access token to outgoing HTTP requests.
+The generated test needs a stand-in for `AuthService`, so add a provider to it.
 
 [source,typescript]
-.src/app/auth-routing.module.ts
+.src/app/home/home.spec.ts
 ----
-const config = {
-  domain: '...',
-  clientId: '...',
-  authorizationParams: {
-    redirect_uri: window.location.origin + '/home',
-  },
-  httpInterceptor: {
-    allowedList: ['/api/*']
-  },
-};
-----
+import { AuthService } from '@auth0/auth0-angular';
+import { of } from 'rxjs';
+...
 
-You'll need to update this configuration to add an `audience` parameter and so it'll add an access token when sending requests to your Spring Boot API.
-
-[source,typescript]
-.src/app/auth-routing.module.ts
-----
-const config = {
-  authorizationParams: {
-    audience: 'https://<your-auth0-domain>/api/v2/',
-  },
-  httpInterceptor: {
-    allowedList: ['http://localhost:8080/*']
-  },
-};
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [{ provide: AuthService, useValue: { isAuthenticated$: of(false) } }],
+    }).compileComponents();
 ----
 
 Start your app again using the `ng serve` command, open a private/incognito window to `http://localhost:4200`, and you'll see a **Login** button in the bottom left.
@@ -246,10 +262,9 @@ endif::[]
 [source,shell]
 ----
 https start.spring.io/starter.zip type==gradle-project-kotlin \
-  language==kotlin bootVersion==3.0.4 \
-  artifactId==notes-api groupId==com.okta.developer \
-  packageName==com.okta.developer.notes \
-  dependencies==h2,data-jpa,data-rest,okta,validation,web -d
+  language==kotlin bootVersion==4.2.0 \
+  artifactId==notes-api packageName==com.example.notes \
+  dependencies==h2,data-jpa,data-rest,oauth2-resource-server,oauth2-client,validation,web -d
 ----
 
 NOTE: You can remove the `bootVersion` parameter to use the latest version of Spring Boot. Or, you can change it to a newer version, and it _should_ work. The value used here has been QA'd and is guaranteed to work.
@@ -262,7 +277,7 @@ unzip notes-api.zip -d angular-spring-boot/notes-api
 ----
 
 ifeval::["{media}" != "prepress"]
-You can also use https://start.spring.io/#!type=gradle-project-kotlin&language=kotlin&platformVersion=3.0.4&packaging=jar&jvmVersion=17&groupId=com.okta.developer&artifactId=demo&name=demo&description=Notes%20API%20for%20Spring%20Boot&packageName=com.okta.developer.notes&dependencies=h2,data-jpa,data-rest,okta,validation,web[start.spring.io] in your browser to create this same app.
+You can also use https://start.spring.io/#!type=gradle-project-kotlin&language=kotlin&platformVersion=4.2.0&packaging=jar&jvmVersion=17&groupId=com.example&artifactId=notes-api&name=notes-api&description=Notes%20API%20for%20Spring%20Boot&packageName=com.example.notes&dependencies=h2,data-jpa,data-rest,oauth2-resource-server,oauth2-client,validation,web[start.spring.io] in your browser to create this same app.
 
 .Create app with start.spring.io
 image::angular-spring-boot/start.spring.io.png[Create app with start.spring.io, 800, scaledwidth="85%", align=center]
@@ -270,7 +285,7 @@ endif::[]
 
 === Secure Spring Boot with Spring Security
 
-Because you selected Okta as a dependency, you'll need to create an OIDC app for it to authenticate with OpenID Connect. You could use the client ID from your Angular app, but if you ever want to allow people to log in to your Spring Boot app, it'll need its own OIDC app.
+Because you selected OAuth2 Client as a dependency, you'll need to create an OIDC app for Spring Boot to authenticate with OpenID Connect. You could use the client ID from your Angular app, but if you ever want to allow people to log in to your Spring Boot app, it'll need its own OIDC app.
 
 The OIDC integration you added to your Angular app allows you to authenticate a user and receive an access token. You can use this access token to securely communicate with a back end that is configured to use the same issuer. This is done by using an HTTP interceptor that adds it in an `Authorization` header as a bearer token.
 
@@ -282,22 +297,40 @@ auth0 apps create \
   --name "Spring Boot" \
   --description "Spring Boot OIDC App" \
   --type regular \
-  --callbacks http://localhost:8080/login/oauth2/code/okta \
+  --callbacks http://localhost:8080/login/oauth2/code/auth0 \
   --logout-urls http://localhost:8080 \
   --reveal-secrets
 ----
 
-Copy the results of the previous command into an `.okta.env` file. You'll need to replace the placeholders with your values.
+Copy the results of the previous command into a `.env` file in the `notes-api` directory. You'll need to replace the placeholders with your values.
 
 [source,shell]
 ----
-export OKTA_OAUTH2_ISSUER=https://<your-auth0-domain>/
-export OKTA_OAUTH2_CLIENT_ID=<your-client-id>
-export OKTA_OAUTH2_CLIENT_SECRET=<your-client-secret>
-export OKTA_OAUTH2_AUDIENCE=https://<your-auth0-domain>/api/v2/
+AUTH0_ISSUER=https://<your-auth0-domain>/
+AUTH0_CLIENT_ID=<your-client-id>
+AUTH0_CLIENT_SECRET=<your-client-secret>
+AUTH0_AUDIENCE=https://<your-auth0-domain>/api/v2/
 ----
 
-After replacing the `<...>` placeholders with your values, run `source .okta.env` to set these environment variables.
+Replace the `<...>` placeholders with your values. Add `.env` to your `.gitignore` file, so your client secret doesn't end up in source control.
+
+Spring Security reads its OAuth 2.0 settings from Spring Boot properties. Add the following to `src/main/resources/application.properties` to log in with Auth0 and validate access tokens from it. The last line tells Spring Boot to read your `.env` file, so you don't need to set environment variables before you start the app.
+
+[source,properties]
+.notes-api/src/main/resources/application.properties
+----
+spring.security.oauth2.client.registration.auth0.client-id=${AUTH0_CLIENT_ID}
+spring.security.oauth2.client.registration.auth0.client-secret=${AUTH0_CLIENT_SECRET}
+spring.security.oauth2.client.registration.auth0.scope=openid,profile,email
+spring.security.oauth2.client.provider.auth0.issuer-uri=${AUTH0_ISSUER}
+spring.security.oauth2.resourceserver.jwt.issuer-uri=${AUTH0_ISSUER}
+spring.security.oauth2.resourceserver.jwt.audiences=${AUTH0_AUDIENCE}
+spring.config.import=optional:file:.env[.properties]
+----
+
+The `auth0` in the property names is the registration ID, which is also the last part of the callback URL you registered. The audience makes Spring Security reject access tokens that Auth0 issued for other APIs.
+
+NOTE: These are standard OpenID Connect settings, so they work with other identity providers too. If you'd rather run your own, https://www.keycloak.org/[Keycloak] is a popular open source choice: point the issuer at a Keycloak realm, and the rest stays the same. You can also build one into a Spring app with https://spring.io/projects/spring-authorization-server[Spring Authorization Server].
 
 Then start your app using `./gradlew bootRun`. Open `http://localhost:8080` in a browser, and you'll be redirected to Auth0 to sign in.
 
@@ -305,19 +338,20 @@ TIP: If you don't get prompted, it's because you're already logged in. Try it in
 
 === Spring Boot as an OAuth 2.0 Resource Server
 
-Your Spring Boot API is now secure, and it's configured to look for an `Authorization` header with an access token in it. The Okta Spring Boot starter configures your Spring Boot API as an OAuth 2.0 resource server by default and enables login.
+Your Spring Boot API is now secure, and it's configured to look for an `Authorization` header with an access token in it. Spring Boot configures your API as an OAuth 2.0 resource server because the `spring.security.oauth2.resourceserver.jwt.issuer-uri` property is set, and it enables login because there's a client registration.
 
 To override the default configuration, create a `SecurityConfiguration.kt` class in the same directory as `DemoApplication.kt`:
 
 [source,kotlin]
-.notes-api/src/main/kotlin/com/okta/developer/notes/SecurityConfiguration.kt
+.notes-api/src/main/kotlin/com/example/notes/SecurityConfiguration.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.Customizer.withDefaults
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
 
 @Configuration
@@ -329,24 +363,30 @@ class SecurityConfiguration {
             .authorizeHttpRequests { authz ->
                 authz.anyRequest().authenticated()
             }
-            .oauth2Login(withDefaults())
-            .oauth2ResourceServer().jwt()
+            .oauth2Login(withDefaults()) // <.>
+            .oauth2ResourceServer { it.jwt(withDefaults()) } // <.>
+            .exceptionHandling { // <.>
+                it.defaultAuthenticationEntryPointFor(BearerTokenAuthenticationEntryPoint()) { request ->
+                    request.getHeader("Accept")?.contains("text/html") != true
+                }
+            }
 
         return http.build()
     }
 }
 ----
-
-NOTE: The `oauth2Login()` configuration is not necessary for this example to work. It's only needed if you want to require authentication from a browser and can be useful to test logging in without a client.
+<.> Lets you log in from a browser, so you can try your API before you have a client.
+<.> Accepts requests that have an access token in an `Authorization` header.
+<.> Pages you open in a browser still redirect to Auth0 to log in. Requests that don't ask for HTML, like the ones your Angular app will make, get a `401 Unauthorized` instead of a redirect they can't follow. You'll see this error when you break your app on purpose later in this chapter.
 
 === Spring Data REST
 
 Start by creating a new `Note` entity in `DemoApplication.kt`.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/com/okta/developer/notes/DemoApplication.kt
+.notes-api/src/main/kotlin/com/example/notes/DemoApplication.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import com.fasterxml.jackson.annotation.JsonIgnore
 import org.springframework.boot.autoconfigure.SpringBootApplication
@@ -417,9 +457,9 @@ import org.springframework.stereotype.Component
 Create a `DataInitializer.kt` class that populates the database with some default data on startup.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/com/okta/developer/notes/DataInitializer.kt
+.notes-api/src/main/kotlin/com/example/notes/DataInitializer.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
@@ -450,9 +490,9 @@ Note(id=3, title=Note 3, text=null, username=user)
 Create a `UserController.kt` class (in the same directory as `DemoApplication.kt`) and use it to filter notes by the currently logged-in user. While you're at it, add a `/user` endpoint that returns the user's information.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/com/okta/developer/notes/UserController.kt
+.notes-api/src/main/kotlin/com/example/notes/UserController.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
@@ -501,7 +541,7 @@ For your Angular app (on port 4200) to communicate with your Spring Boot app (on
 
 [source,kotlin]
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 ...
 import org.springframework.web.cors.CorsConfiguration
@@ -515,7 +555,7 @@ class SecurityConfiguration {
     fun webSecurity(http: HttpSecurity): SecurityFilterChain {
         ...
 
-        http.cors()
+        http.cors(withDefaults())
         return http.build()
     }
 
@@ -539,7 +579,7 @@ Now that your API is working, it's time to develop a UI with Angular!
 
 == CRUD in Angular
 
-Angular Schematics is a workflow tool that allows you to manipulate any project that has a `package.json`. Angular CLI is based on Schematics. OktaDev Schematics uses Schematics to update and add new files to projects. There's even an https://github.com/manfredsteyer/angular-crud[Angular CRUD] schematic!
+Angular Schematics is a workflow tool that allows you to manipulate any project that has a `package.json`. Angular CLI is based on Schematics. There's even an https://github.com/manfredsteyer/angular-crud[Angular CRUD] schematic!
 
 Angular CRUD allows you to generate CRUD (create, read, update, and delete) screens and associated files from JSON.
 
@@ -712,6 +752,33 @@ Now you'll see your notes listed. Nice work!
 .Notes User List
 image::angular-spring-boot/notes-user-list.png[Notes User List, 800, scaledwidth="100%", align=center]
 
+=== Break It on Purpose
+
+Your notes load because Auth0's HTTP interceptor adds an access token to every request to `http://localhost:8080`. See what happens without it. In `src/app/app.config.ts`, remove the interceptor:
+
+[source,typescript]
+----
+provideHttpClient(),
+----
+
+Your browser reloads, and the list shows *Error loading notes.* Open your browser's developer tools, click the *Network* tab, and reload the page. Click the `notes` request. Spring Boot answered with `401 Unauthorized` and this header:
+
+[source,http]
+----
+WWW-Authenticate: Bearer resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource"
+----
+
+`Bearer` is your API telling the client what it wants: an access token in an `Authorization: Bearer` header. Your API is an OAuth 2.0 _resource server_. It turns away any request that doesn't carry a valid token, even from an app that's logged in.
+
+Put the interceptor back:
+
+[source,typescript]
+----
+provideHttpClient(withInterceptors([authHttpInterceptorFn])),
+----
+
+Your notes return. Click the `notes` request again and look at its *Request Headers*. You'll see `Authorization: Bearer eyJ...`. That's the access token Auth0 gave your Angular app when you logged in, and the interceptor sends it with every API call.
+
 You might be wondering how the `NoteListComponent` works. It loads the user's notes from the `NoteService` when the component initializes and also contains `select()` and `delete()` methods. It can talk to your secured Spring Boot API because the aforementioned `AuthInterceptor` adds an access token to the request.
 
 [source,typescript]
@@ -851,9 +918,9 @@ export class NoteEditComponent implements OnInit {
 One of the problems with the `NoteEditComponent` is it assumes the API returns an ID. Since Spring Data REST uses HATEOS by default, it returns links instead of IDs. You can change this default to return IDs by creating a `RestConfiguration` class in your Spring Boot app. You might notice you can also configure the base path in this class, instead of in `application.properties`.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/com/okta/developer/notes/RestConfiguration.kt
+.notes-api/src/main/kotlin/com/example/notes/RestConfiguration.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.springframework.context.annotation.Configuration
 import org.springframework.data.rest.core.config.RepositoryRestConfiguration
@@ -910,14 +977,14 @@ In the final example for this chapter, I opted to return IDs from my Spring Boot
 
 == Mocking Spring Security's OIDC Configuration
 
-If you open a new terminal window and run `./gradlew test` in the `notes-api` directory, tests will fail. This happens because Spring Security cannot connect to an identity provider on startup. You can run `source .okta.env` before running `./gradlew test` to solve the problem. However, this is not a good long-term solution, especially for continuous integration.
+Your tests pass on your machine, because Spring Boot reads your `.env` file and connects to Auth0 on startup. On a continuous integration server, there's no `.env` file (it holds your client secret), so Spring Security can't connect to an identity provider, and the tests fail.
 
 To solve this problem, mock the OIDC configuration by creating a `notes-api/src/test/.../notes/MockSecurityConfiguration.kt` class.
 
 [source%autofit,kotlin]
-.notes-api/src/test/kotlin/com/okta/developer/notes/MockSecurityConfiguration.kt
+.notes-api/src/test/kotlin/com/example/notes/MockSecurityConfiguration.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 ifeval::["{media}" == "prepress"]
 ...
@@ -950,7 +1017,7 @@ class MockSecurityConfiguration {
     private fun clientRegistration(): ClientRegistration.Builder {
         val metadata: MutableMap<String, Any> = HashMap()
         metadata["end_session_endpoint"] = "https://angular.org/logout"
-        return ClientRegistration.withRegistrationId("okta")
+        return ClientRegistration.withRegistrationId("auth0")
             .redirectUri("{baseUrl}/{action}/oauth2/code/{registrationId}")
             .clientAuthenticationMethod(CLIENT_SECRET_BASIC)
             .authorizationGrantType(AUTHORIZATION_CODE)
@@ -992,9 +1059,9 @@ class MockSecurityConfiguration {
 Then, modify `DemoApplicationTests.kt` to use this class.
 
 [source,kotlin]
-.notes-api/src/test/kotlin/com/okta/developer/notes/DemoApplicationTests.kt
+.notes-api/src/test/kotlin/com/example/notes/DemoApplicationTests.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.junit.jupiter.api.Test
 import org.springframework.boot.test.context.SpringBootTest
@@ -1030,7 +1097,7 @@ Modify your `SecurityConfiguration` class with these security enhancements.
 
 ====
 [source,kotlin]
-.notes-api/src/main/kotlin/com/okta/developer/notes/SecurityConfiguration.kt
+.notes-api/src/main/kotlin/com/example/notes/SecurityConfiguration.kt
 ----
 import org.springframework.security.web.util.matcher.RequestMatcher
 
@@ -1065,7 +1132,7 @@ In this particular example, the CSP won't be used since Angular is a separate ap
 
 == Summary
 
-In this chapter, I showed you how to create Angular and Spring Boot apps and secure communication between them with OAuth 2.0 and OIDC. You used Kotlin on the back end; a language loved by many. You used Angular Schematics to generate code for authentication and CRUD, improving your efficiency as a developer.
+In this chapter, I showed you how to create Angular and Spring Boot apps and secure communication between them with OAuth 2.0 and OIDC. You used Kotlin on the back end; a language loved by many. You added authentication with Auth0's Angular SDK and used Angular Schematics to generate CRUD code, improving your efficiency as a developer.
 
 This section did not show you how to make your Angular app look good, add validation, or how to deploy it to a public server. I'll tackle those topics in the next section.
 
