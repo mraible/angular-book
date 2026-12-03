@@ -31,14 +31,14 @@ ifeval::["{media}" == "prepress"]
 recommended people call it "`Angular`" instead of Angular 2.0.
 endif::[]
 
-Angular 2.0 was released in September 2016. Angular 4.0 was released in March 2017. The Angular project releases two major versions each year to keep Angular synchronized with the rest of the JavaScript ecosystem and have a predictable schedule. They released Angular 15 on November 18, 2022.
+Angular 2.0 was released in September 2016. Angular 4.0 was released in March 2017. The Angular project releases two major versions each year to keep Angular synchronized with the rest of the JavaScript ecosystem and have a predictable schedule. They released Angular 22 on June 3, 2026.
 
 You can find the Angular project at
 ifeval::["{media}" != "prepress"]
-https://angular.io[angular.io].
+https://angular.dev[angular.dev].
 endif::[]
 ifeval::["{media}" == "prepress"]
-angular.io.
+angular.dev.
 endif::[]
 
 Developers like to see things working in minutes. I'm a developer, and I like to evaluate software with a "`10-minute test.`" If I can get it working in 10 minutes, sign me up!
@@ -58,12 +58,12 @@ endif::[]
 [.text-left]
 * A favorite text editor or IDE. I recommend https://www.jetbrains.com/idea/[IntelliJ IDEA].
 * http://nodejs.org/[Node.js] and npm installed.
-* https://angular.io/cli[Angular CLI] installed.
+* https://angular.dev/tools/cli[Angular CLI] installed.
 
 If you don't have the Angular CLI installed, please install it:
 
 ----
-npm install -g @angular/cli@15
+npm install -g @angular/cli@22.3.0
 ----
 
 NOTE: IntelliJ IDEA Ultimate Edition has the best support for TypeScript. If you'd rather not pay for your IDE, check out https://code.visualstudio.com/[Visual Studio Code].
@@ -76,7 +76,7 @@ Create a new project using the `ng new` command from Angular CLI:
 ng new ng-demo
 ----
 
-When prompted to install Angular routing, type "`Y`". For the stylesheet format, choose "`CSS`" (the default).
+When prompted for the stylesheet format, choose "`CSS`" (the default). Answer "`No`" when asked about server-side rendering, and press Enter to skip the AI tools question.
 
 This will create a `ng-demo` project and run `npm install` in it. It takes about a minute to complete but will vary based on your internet connection speed.
 
@@ -95,41 +95,30 @@ $ ng version
  /_/   \_\_| |_|\__, |\__,_|_|\__,_|_|       \____|_____|___|
                 |___/
 
-
-Angular CLI: 15.2.0
-Node: 18.14.0
-Package Manager: npm 9.3.1
-OS: darwin arm64
-
-Angular:
-...
-
-Package                      Version
-------------------------------------------------------
-@angular-devkit/architect    0.1502.0 (cli-only)
-@angular-devkit/core         15.2.0 (cli-only)
-@angular-devkit/schematics   15.2.0 (cli-only)
-@schematics/angular          15.2.0 (cli-only)
+Angular CLI       : 22.3.0
+Node.js           : 24.16.0
+Package Manager   : npm 11.13.0
+Operating System  : darwin arm64
 ----
 
-If you run this command from the `ng-demo` directory, you'll see even more information.
+If you run this command from the `ng-demo` directory, you'll see the versions of Angular's packages too.
 
 ----
 ....
 
-Angular: 15.2.0
-... animations, cli, common, compiler, compiler-cli, core, forms
-... platform-browser, platform-browser-dynamic, router
-
-Package                         Version
----------------------------------------------------------
-@angular-devkit/architect       0.1502.0
-@angular-devkit/build-angular   15.2.0
-@angular-devkit/core            15.2.0
-@angular-devkit/schematics      15.2.0
-@schematics/angular             15.2.0
-rxjs                            7.8.0
-typescript                      4.9.5
+┌───────────────────────────┬───────────────────┬───────────────────┐
+│ Package                   │ Installed Version │ Requested Version │
+├───────────────────────────┼───────────────────┼───────────────────┤
+│ @angular/build            │ 22.3.0            │ ^22.3.0           │
+│ @angular/cli              │ 22.3.0            │ ^22.3.0           │
+│ @angular/common           │ 22.3.2            │ ^22.3.0           │
+│ @angular/core             │ 22.3.2            │ ^22.3.0           │
+│ @angular/forms            │ 22.3.2            │ ^22.3.0           │
+│ @angular/router           │ 22.3.2            │ ^22.3.0           │
+│ rxjs                      │ 7.8.2             │ ~7.8.0            │
+│ typescript                │ 6.0.3             │ ~6.0.2            │
+│ vitest                    │ 5.1.2             │ ^5.0.0            │
+└───────────────────────────┴───────────────────┴───────────────────┘
 ----
 
 === Run the application
@@ -150,8 +139,11 @@ You can make sure your new project's tests pass, run `ng test`:
 ----
 $ ng test
 ...
-...: Executed 3 of 3 SUCCESS (0.061 secs / 0.055 secs)
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
 ----
+
+Angular uses https://vitest.dev/[Vitest] to run unit tests. Press `q` to stop it.
 
 === Add a search feature
 
@@ -166,74 +158,59 @@ ng g component search
 
 TIP: `ng g` is an alias for `ng generate`.
 
-Open `src/app/search/search.component.html` and replace its default HTML with the following:
+Open `src/app/search/search.html` and replace its default HTML with the following:
 
 [source,html]
-.src/app/search/search.component.html
+.src/app/search/search.html
 ----
 <h2>Search</h2>
 <form>
-  <input type="search" name="query" [(ngModel)]="query" (keyup.enter)="search()">
+  <input type="search" name="query" [(ngModel)]="query" (keyup.enter)="search()" />
   <button type="button" (click)="search()">Search</button>
 </form>
-<pre>{{searchResults | json}}</pre>
+<pre>{{ searchResults() | json }}</pre>
 ----
 
-Add a `query` property to `src/app/search/search.component.ts`. While you're there, add a `searchResults` property and an empty `search()` method.
+Add a `query` property to `src/app/search/search.ts`. While you're there, add a `searchResults` property and an empty `search()` method.
 
 [source,typescript]
-.src/app/search/search.component.ts
+.src/app/search/search.ts
 ----
-export class SearchComponent implements OnInit {
-  query: string | undefined;
-  searchResults: any;
+import { JsonPipe } from '@angular/common';
+import { Component, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 
-  constructor() { }
+@Component({
+  imports: [FormsModule, JsonPipe],
+  selector: 'app-search',
+  styleUrl: './search.css',
+  templateUrl: './search.html',
+})
+export class Search {
+  protected query = '';
+  protected readonly searchResults = signal<unknown>(null);
 
-  ngOnInit(): void { }
-
-  search(): void { }
-
+  search(): void {}
 }
 ----
 
-In `src/app/app-routing.module.ts`, modify the `routes` constant to add `SearchComponent` as the default:
+`FormsModule` makes `[(ngModel)]` work, and `JsonPipe` provides the `json` pipe. Angular components are standalone, so each one imports what its template uses.
+
+In `src/app/app.routes.ts`, modify the `routes` constant to add `Search` as the default:
 
 [source,typescript]
-.src/app/app-routing.module.ts
+.src/app/app.routes.ts
 ----
-import { SearchComponent } from './search/search.component';
+import { Routes } from '@angular/router';
+import { Search } from './search/search';
 
-const routes: Routes = [
-  { path: 'search', component: SearchComponent },
-  { path: '', redirectTo: '/search', pathMatch: 'full' }
+export const routes: Routes = [
+  { path: 'search', component: Search },
+  { path: '', redirectTo: '/search', pathMatch: 'full' },
 ];
 ----
 
-Run `ng serve` again you will see a compilation error.
-
-----
-ERROR in src/app/search/search.component.html:3:37 - error NG8002:
- Can't bind to 'ngModel' since it isn't a known property of 'input'.
-----
-
-To solve this, open `src/app/app.module.ts` and add `FormsModule` as an import in `@NgModule`:
-
-[source,typescript]
-.src/app/app.module.ts
-----
-import { FormsModule } from '@angular/forms';
-
-@NgModule({
-  ...
-  imports: [
-    ...
-    FormsModule
-  ]
-  ...
-})
-export class AppModule { }
-----
+TIP: Remove `FormsModule` from the component's `imports` and look at your terminal. You'll see `NG8002: Can't bind to 'ngModel' since it isn't a known property of 'input'`. Put it back, and the error goes away.
 
 [.text-left]
 Run `ng serve` again, and now you should be able to see the search form when you visit `http://localhost:4200/search`.
@@ -241,20 +218,21 @@ Run `ng serve` again, and now you should be able to see the search form when you
 .Search component
 image::ng-demo/search-without-css.png[Search component, 800, scaledwidth="100%", align=center]
 
-If yours looks different, it's because I trimmed my `app.component.html` to the bare minimum.
+If yours looks different, it's because I trimmed my `app.html` to the bare minimum.
 
+// source: src/app/app.html
 [source,html]
-.src/app/app.component.html
+.src/app/app.html
 ----
-<h1>Welcome to {{ title }}!</h1>
+<h1>Welcome to {{ title() }}!</h1>
 
-<router-outlet></router-outlet>
+<router-outlet />
 ----
 
-If you want to add styling for this component, open `search.component.css` and add some CSS. For example:
+If you want to add styling for this component, open `search.css` and add some CSS. For example:
 
 [source,css]
-.src/app/search/search.component.css
+.src/app/search/search.css
 ----
 :host {
   display: block;
@@ -271,17 +249,18 @@ This section has shown you how to generate and add a new component to a basic An
 To get search results, create a `SearchService` that makes HTTP requests to a JSON file. Start by generating a new service.
 
 ----
-ng g service shared/search/search
+ng g service shared/search/search-service
 ----
 
-Create `src/assets/data/people.json` to hold your data.
+Create `public/data/people.json` to hold your data. Angular copies the files in `public` as they are, so your app can load this one from `data/people.json`.
 
 ----
-mkdir -p src/assets/data
+mkdir -p public/data
 ----
 
+// source: public/data/people.json
 [source,json]
-.src/assets/data/people.json
+.public/data/people.json
 ----
 [
   {
@@ -320,26 +299,23 @@ mkdir -p src/assets/data
 ]
 ----
 
-Modify `src/app/shared/search/search.service.ts` and provide `HttpClient` as a dependency in its constructor.
+Modify `src/app/shared/search/search-service.ts` and inject `HttpClient` into it.
 
 In this same file, create a `getAll()` method to gather all the people. Also, define the `Address` and `Person` classes to which JSON will be marshaled.
 
 [source,typescript]
-.src/app/shared/search/search.service.ts
+.src/app/shared/search/search-service.ts
 ----
-import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
+import { Service, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
-@Injectable({
-  providedIn: 'root'
-})
+@Service()
 export class SearchService {
-
-  constructor(private http: HttpClient) { }
+  private readonly http = inject(HttpClient);
 
   getAll(): Observable<Person[]> {
-    return this.http.get<Person[]>('assets/data/people.json');
+    return this.http.get<Person[]>('data/people.json');
   }
 }
 
@@ -374,142 +350,120 @@ export class Person {
 
 To make these classes easier to consume by your components, create `src/app/shared/index.ts` and add the following:
 
+// source: src/app/shared/index.ts
 [source,typescript]
 .src/app/shared/index.ts
 ----
-export * from './search/search.service';
+export * from './search/search-service';
 ----
 
 The reason for creating this file is so you can import multiple classes on a single line rather than having to import each class on separate lines.
 
-In `search.component.ts`, add imports for these classes.
+In `search.ts`, import these classes, inject `SearchService`, and give `searchResults` a proper type. Then update the `search()` method to call the service's `getAll()` method.
 
 [source,typescript]
-.src/app/search/search.component.ts
+.src/app/search/search.ts
 ----
+import { Component, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Person, SearchService } from '../shared';
-----
 
-You can now add a proper type to the `searchResults` variable. While you're there, modify the constructor to inject the `SearchService`.
+@Component({
+  imports: [FormsModule],
+  selector: 'app-search',
+  styleUrl: './search.css',
+  templateUrl: './search.html',
+})
+export class Search {
+  private readonly searchService = inject(SearchService);
 
-[source,typescript]
-.src/app/search/search.component.ts
-----
-export class SearchComponent implements OnInit {
-  query: string | undefined;
-  searchResults: Person[] = [];
+  protected query = '';
+  protected readonly searchResults = signal<Person[]>([]);
 
-  constructor(private searchService: SearchService) { }
-----
-
-Then update the `search()` method to call the service's `getAll()` method.
-
-[source,typescript]
-.src/app/search/search.component.ts
-----
-search(): void {
-  this.searchService.getAll().subscribe({
-    next: (data: Person[]) => {
-      this.searchResults = data;
-    },
-    error: error => console.log(error)
-  });
+  search(): void {
+    this.searchService.getAll().subscribe({
+      next: (data: Person[]) => this.searchResults.set(data),
+      error: error => console.log(error),
+    });
+  }
 }
 ----
 
-At this point, if your app is running, you'll see the following message in your browser's console.
+Angular provides `HttpClient` for you, so this works without any configuration. Still, add `provideHttpClient()` to the providers in `app.config.ts`. It's where you'll configure `HttpClient` later, for example to add an interceptor that sends an access token with each request.
 
-----
-NullInjectorError: No provider for HttpClient!
-----
-
-To fix the "`No provider`" error from above, update `app.module.ts` to import `HttpClientModule`.
-
+// source: src/app/app.config.ts
 [source,typescript]
-.src/app/app.module.ts
+.src/app/app.config.ts
 ----
-import { HttpClientModule } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
+import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { provideRouter } from '@angular/router';
+import { routes } from './app.routes';
 
-@NgModule({
-  ...
-  imports: [
-    ...
-    HttpClientModule
-  ],
-  providers: [],
-  bootstrap: [AppComponent]
-})
+export const appConfig: ApplicationConfig = {
+  providers: [
+    provideBrowserGlobalErrorListeners(),
+    provideRouter(routes),
+    provideHttpClient()
+  ]
+};
 ----
 
-Now clicking the search button should work. To make the results look better, remove the `<pre>` tag and replace it with a `<table>` in `search.component.html`.
+Now clicking the search button should work. To make the results look better, remove the `<pre>` tag and replace it with a `<table>` in `search.html`.
 
 [source,xml]
-.src/app/search/search.component.html
+.src/app/search/search.html
 ----
-<table *ngIf="searchResults?.length">
-  <thead>
-  <tr>
-    <th>Name</th>
-    <th>Phone</th>
-    <th>Address</th>
-  </tr>
-  </thead>
-  <tbody>
-  <tr *ngFor="let person of searchResults; let i=index">
-    <td>{{person.name}}</td>
-    <td>{{person.phone}}</td>
-    <td>{{person.address.street}}<br/>
-      {{person.address.city}}, {{person.address.state}} {{person.address.zip}}
-    </td>
-  </tr>
-  </tbody>
-</table>
+<h2>Search</h2>
+<form>
+  <input type="search" name="query" [(ngModel)]="query" (keyup.enter)="search()" />
+  <button type="button" (click)="search()">Search</button>
+</form>
+@if (searchResults().length) {
+  <table>
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Phone</th>
+        <th>Address</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (person of searchResults(); track person.id) {
+        <tr>
+          <td>{{ person.name }}</td>
+          <td>{{ person.phone }}</td>
+          <td>
+            {{ person.address.street }}<br />
+            {{ person.address.city }}, {{ person.address.state }} {{ person.address.zip }}
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
 ----
 
-.What's up with `*ngIf` and `?.`
+.What's up with `@if` and `@for`?
 ****
-You might be asking yourself why there's an asterisk in front of `ngIf`. From
-ifeval::["{media}" != "prepress"]
-https://angular.io/docs/ts/latest/guide/structural-directives#asterisk[Angular's docs]:
-endif::[]
-ifeval::["{media}" == "prepress"]
-Angular's docs:
-endif::[]
+`@if` and `@for` are Angular's built-in control flow blocks. `@if` renders its content only when the condition is true, so the table doesn't show until there are results. `@for` repeats its content for each item in a list.
 
-====
-Angular transforms the asterisk in front of a structural directive into an `<ng-template>` that surrounds the host element and its descendants.
-====
+`@for` requires a `track` expression. It tells Angular how to identify each item, so it can update only the rows that change instead of rebuilding the whole table. A unique ID, like `person.id`, is the best choice.
 
-These two HTML snippets render the same output:
-
-[source,html]
-----
-<p *ngIf="condition">
-  Not all heroes wear capes!
-</p>
-
-<template [ngIf]="condition">
-  <p>
-    Not all heroes wear capes!
-  </p>
-</template>
-----
-
-As far as the `?.` is concerned, that's how you do null-safe property traversal in TypeScript. It's officially called
-ifeval::["{media}" != "prepress"]
-https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-7.html[optional chaining]
-endif::[]
-ifeval::["{media}" == "prepress"]
-optional chaining
-endif::[]
-and was introduced in TypeScript 3.7.
+`searchResults()` has parentheses because `searchResults` is a _signal_. Reading a signal is a function call, and Angular updates the template when its value changes.
 ****
 
-Then add some additional CSS to `search.component.css` to improve its table layout.
+Then add some additional CSS to `search.css` to improve its table layout.
 
+// source: src/app/search/search.css
 [source,css]
-.src/app/search/search.component.css
+.src/app/search/search.css
 ----
+:host {
+  display: block;
+  padding: 0 20px;
+}
+
 table {
   margin-top: 10px;
   border-collapse: collapse;
@@ -535,11 +489,10 @@ image::ng-demo/search-results.png[Search Results, 800, scaledwidth="100%", align
 But wait, you still don't have search functionality! To add a search feature, add a `search()` method to `SearchService`.
 
 [source,typescript]
-.src/app/shared/search/search.service.ts
+.src/app/shared/search/search-service.ts
 ----
-import { map, Observable } from 'rxjs';
-...
-
+import { Observable, map } from 'rxjs';
+  ...
   search(q: string): Observable<Person[]> {
     if (!q || q === '*') {
       q = '';
@@ -547,50 +500,23 @@ import { map, Observable } from 'rxjs';
       q = q.toLowerCase();
     }
     return this.getAll().pipe(
-      map((data: Person[]) => data
-        .filter((item: Person) => JSON.stringify(item).toLowerCase().includes(q)))
+      map((data: Person[]) => data.filter((item: Person) => JSON.stringify(item).toLowerCase().includes(q))),
     );
   }
 ----
 
-Then refactor `SearchComponent` to call this method with its `query` variable.
+Then change the `search()` method in `Search` to call this method with its `query` variable.
 
 [source,typescript]
-.src/app/search/search.component.ts
+.src/app/search/search.ts
 ----
 search(): void {
   this.searchService.search(this.query).subscribe({
-    next: (data: Person[]) => {
-      this.searchResults = data;
-    },
-    error: error => console.log(error)
+    next: (data: Person[]) => this.searchResults.set(data),
+    error: error => console.log(error),
   });
 }
 ----
-
-This won't compile right away.
-
-[source,shell]
-----
-Error: src/app/search/search.component.ts:18:31 - error TS2345:
- Argument of type 'string | undefined' is not assignable to parameter of type 'string'.
-----
-
-Since `query` will always be assigned (even if it's empty), change its variable declaration to:
-
-[source,typescript]
-----
-query!: string; // query: string = ''; will also work
-----
-
-This is called a
-ifeval::["{media}" != "prepress"]
-https://www.typescriptlang.org/docs/handbook/release-notes/typescript-2-7.html#definite-assignment-assertions[definite assignment assertion].
-endif::[]
-ifeval::["{media}" == "prepress"]
-definite assignment assertion.
-endif::[]
-It's a way to tell TypeScript, "`I know what I'm doing; the variable will be assigned.`"
 
 Now, the search results will be filtered by the query value you type in.
 
@@ -598,122 +524,131 @@ This section showed you how to fetch and display search results. The next sectio
 
 === Add an edit feature
 
-Modify `search.component.html` to wrap the person's name with a link.
+Modify `search.html` to wrap the person's name with a link.
 
 [source,html]
-.src/app/search/search.component.html
+.src/app/search/search.html
 ----
-<td><a [routerLink]="['/edit', person.id]">{{person.name}}</a></td>
+<td><a [routerLink]="['/edit', person.id]">{{ person.name }}</a></td>
 ----
 
-Run the following command to generate an `EditComponent`.
+Add `RouterLink` to the `imports` in `search.ts` so the link works.
+
+[source,typescript]
+.src/app/search/search.ts
+----
+import { RouterLink } from '@angular/router';
+...
+  imports: [FormsModule, RouterLink],
+----
+
+Run the following command to generate an `Edit` component.
 
 [source]
 ----
 ng g component edit
 ----
 
-Add a route for this component in `app-routing.module.ts`:
+Add a route for this component in `app.routes.ts`:
 
+// source: src/app/app.routes.ts
 [source,typescript]
-.src/app/app-routing.module.ts
+.src/app/app.routes.ts
 ----
-import { EditComponent } from './edit/edit.component';
+import { Routes } from '@angular/router';
+import { Edit } from './edit/edit';
+import { Search } from './search/search';
 
-const routes: Routes = [
-  { path: 'search', component: SearchComponent },
-  { path: 'edit/:id', component: EditComponent },
-  { path: '', redirectTo: '/search', pathMatch: 'full' }
+export const routes: Routes = [
+  { path: 'search', component: Search },
+  { path: 'edit/:id', component: Edit },
+  { path: '', redirectTo: '/search', pathMatch: 'full' },
 ];
 ----
 
-Update `src/app/edit/edit.component.html` to display an editable form. You might notice I've added `id` attributes to most elements. This is to make it easier to locate elements when writing integration tests.
+Update `src/app/edit/edit.html` to display an editable form. You might notice I've added `id` attributes to most elements. This is to make it easier to locate elements when writing integration tests.
 
 [source,html]
-.src/app/edit/edit.component.html
+.src/app/edit/edit.html
 ----
-<div *ngIf="person">
-  <h3>{{person.name}}</h3>
+@if (person(); as person) {
+  <h3>{{ person.name }}</h3>
   <div>
     <label>Id:</label>
-    {{person.id}}
+    {{ person.id }}
   </div>
   <div>
     <label>Name:</label>
-    <input [(ngModel)]="person.name" name="name" id="name" placeholder="Name"/>
+    <input [(ngModel)]="person.name" name="name" id="name" placeholder="Name" />
   </div>
   <div>
     <label>Phone:</label>
-    <input [(ngModel)]="person.phone" name="phone" id="phone" placeholder="Phone"/>
+    <input [(ngModel)]="person.phone" name="phone" id="phone" placeholder="Phone" />
   </div>
   <fieldset>
     <legend>Address:</legend>
     <address>
-      <input [(ngModel)]="person.address.street" id="street"><br/>
-      <input [(ngModel)]="person.address.city" id="city">,
-      <input [(ngModel)]="person.address.state" id="state" size="2">
-      <input [(ngModel)]="person.address.zip" id="zip" size="5">
+      <input [(ngModel)]="person.address.street" id="street" /><br />
+      <input [(ngModel)]="person.address.city" id="city" />,
+      <input [(ngModel)]="person.address.state" id="state" size="2" />
+      <input [(ngModel)]="person.address.zip" id="zip" size="5" />
     </address>
   </fieldset>
   <button (click)="save()" id="save">Save</button>
   <button (click)="cancel()" id="cancel">Cancel</button>
-</div>
+}
 ----
 
-Modify `EditComponent` to import model and service classes and to use the `SearchService` to get data.
+Modify `Edit` to import model and service classes and to use the `SearchService` to get data.
 
 [source,typescript]
-.src/app/edit/edit.component.ts
+.src/app/edit/edit.ts
 ----
-import { Component, OnInit, OnDestroy } from '@angular/core';
-import { Person, SearchService } from '../shared';
-import { Subscription } from 'rxjs';
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { Person, SearchService } from '../shared';
 
 @Component({
+  imports: [FormsModule],
   selector: 'app-edit',
-  templateUrl: './edit.component.html',
-  styleUrls: ['./edit.component.css']
+  styleUrl: './edit.css',
+  templateUrl: './edit.html',
 })
-export class EditComponent implements OnInit, OnDestroy {
-  person!: Person;
-  sub!: Subscription;
+export class Edit implements OnInit {
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly service = inject(SearchService);
 
-  constructor(private route: ActivatedRoute,
-              private router: Router,
-              private service: SearchService) {
-  }
+  protected readonly person = signal<Person | undefined>(undefined);
 
-  async ngOnInit(): Promise<void> {
-    const params = this.route.snapshot.params;
-    const id = +params['id']; // (+) converts string 'id' to a number
-    this.sub = this.service.get(id).subscribe(person => {
+  ngOnInit(): void {
+    const id = Number(this.route.snapshot.params['id']);
+    this.service.get(id).subscribe(person => {
       if (person) {
-        this.person = person;
+        this.person.set(person);
       } else {
-        this.gotoList();
+        void this.gotoList();
       }
     });
   }
 
-  ngOnDestroy(): void {
-    if (this.sub) {
-      this.sub.unsubscribe();
-    }
-  }
-
-  async cancel() {
+  async cancel(): Promise<void> {
     await this.router.navigate(['/search']);
   }
 
-  async save() {
-    this.service.save(this.person);
+  async save(): Promise<void> {
+    const person = this.person();
+    if (person) {
+      this.service.save(person);
+    }
     await this.gotoList();
   }
 
-  async gotoList() {
-    if (this.person) {
-      await this.router.navigate(['/search', {term: this.person.name}]);
+  async gotoList(): Promise<void> {
+    const person = this.person();
+    if (person) {
+      await this.router.navigate(['/search', { term: person.name }]);
     } else {
       await this.router.navigate(['/search']);
     }
@@ -723,41 +658,46 @@ export class EditComponent implements OnInit, OnDestroy {
 
 Modify `SearchService` to contain functions for finding a person by their id and saving them. While you're in there, modify the `search()` method to be aware of updated objects in `localStorage`.
 
+// source: src/app/shared/search/search-service.ts /^  search\(q: string\): Observable<Person\[\]> \{$/../^    \);$/ /^  get\(id: number\): Observable<Person \| undefined> \{$/../^    \);$/ /^  save\(person: Person\): void \{$/../^  \}$/
 [source,typescript]
-.src/app/shared/search/search.service.ts
+.src/app/shared/search/search-service.ts
 ----
-search(q: string): Observable<Person[]> {
-  if (!q || q === '*') {
-    q = '';
-  } else {
-    q = q.toLowerCase();
-  }
-  return this.getAll().pipe(
-    map((data: Person[]) => data
-      .map((item: Person) => !!localStorage['person' + item.id] ?
-        JSON.parse(localStorage['person' + item.id]) : item)
-      .filter((item: Person) => JSON.stringify(item).toLowerCase().includes(q))
-    ));
-}
-
-get(id: number): Observable<Person> {
-  return this.getAll().pipe(map((all: Person[]) => {
-    if (localStorage['person' + id]) {
-      return JSON.parse(localStorage['person' + id]);
+  search(q: string): Observable<Person[]> {
+    if (!q || q === '*') {
+      q = '';
+    } else {
+      q = q.toLowerCase();
     }
-    return all.find((e: Person) => e.id === id);
-  }));
-}
-
-save(person: Person) {
-  localStorage['person' + person.id] = JSON.stringify(person);
-}
+    return this.getAll().pipe(
+      map((data: Person[]) =>
+        data
+          .map((item: Person) =>
+            localStorage['person' + item.id] ? JSON.parse(localStorage['person' + item.id]) : item,
+          )
+          .filter((item: Person) => JSON.stringify(item).toLowerCase().includes(q)),
+      ),
+    );
+  ...
+  get(id: number): Observable<Person | undefined> {
+    return this.getAll().pipe(
+      map((all: Person[]) => {
+        if (localStorage['person' + id]) {
+          return JSON.parse(localStorage['person' + id]);
+        }
+        return all.find((e: Person) => e.id === id);
+      }),
+    );
+  ...
+  save(person: Person): void {
+    localStorage['person' + person.id] = JSON.stringify(person);
+  }
 ----
 
-You can add CSS to `src/app/edit/edit.component.css` to make the form look a bit better.
+You can add CSS to `src/app/edit/edit.css` to make the form look a bit better.
 
+// source: src/app/edit/edit.css
 [source,css]
-.src/app/edit/edit.component.css
+.src/app/edit/edit.css
 ----
 :host {
   display: block;
@@ -774,30 +714,33 @@ At this point, you should be able to search for a person and update their inform
 .Edit component
 image::ng-demo/edit-form.png[Edit form, 800, scaledwidth="100%", align=center]
 
-The `<form>` in `src/app/edit/edit.component.html` calls a `save()` function to update a person's data. You already implemented this above. The function calls a `gotoList()` function that appends the person's name to the URL when sending the user back to the search screen.
+The `<form>` in `src/app/edit/edit.html` calls a `save()` function to update a person's data. You already implemented this above. The function calls a `gotoList()` function that appends the person's name to the URL when sending the user back to the search screen.
 
 [source,typescript]
-.src/app/edit/edit.component.ts
+.src/app/edit/edit.ts
 ----
-async gotoList() {
-  if (this.person) {
-    await this.router.navigate(['/search', {term: this.person.name}]);
+async gotoList(): Promise<void> {
+  const person = this.person();
+  if (person) {
+    await this.router.navigate(['/search', { term: person.name }]);
   } else {
     await this.router.navigate(['/search']);
   }
 }
 ----
 
-Since the `SearchComponent` doesn't execute a search automatically when you execute this URL, add the following logic to do so in its `ngOnInit()` method.
+Since the `Search` component doesn't execute a search automatically when you execute this URL, add the following logic to do so in its `ngOnInit()` method.
 
+// source: src/app/search/search.ts /^import \{ ActivatedRoute, RouterLink \} from '@angular\/router';$/../^import \{ ActivatedRoute, RouterLink \} from '@angular\/router';$/ /^export class Search implements OnInit \{$/../^  private readonly route = inject\(ActivatedRoute\);$/ /^  ngOnInit\(\): void \{$/../^  \}$/
 [source,typescript]
-.src/app/search/search.component.ts
+.src/app/search/search.ts
 ----
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 ...
-
-  constructor(private searchService: SearchService, private route: ActivatedRoute) { }
-
+export class Search implements OnInit {
+  private readonly searchService = inject(SearchService);
+  private readonly route = inject(ActivatedRoute);
+  ...
   ngOnInit(): void {
     const params = this.route.snapshot.params;
     if (params['term']) {
@@ -813,27 +756,25 @@ After making all these changes, you should be able to search/edit/update a perso
 
 You might notice that you can clear any input element in the form and save it. At the very least, the `name` field should be required. Otherwise, there's nothing to click on in the search results.
 
-To make the name field required, modify `edit.component.html` to add a `required` attribute to the name `<input>` and bind it to Angular's validation with `#name="ngModel"`. Add a `<div>` next to the field to display an error message when validation fails.
+To make the name field required, modify `edit.html` to add a `required` attribute to the name `<input>` and bind it to Angular's validation with `#name="ngModel"`. Add a `<div>` next to the field to display an error message when validation fails.
 
 [source,html]
-.src/app/edit/edit.component.html
+.src/app/edit/edit.html
 ----
-<input [(ngModel)]="person.name" name="name" id="name" placeholder="Name" required #name="ngModel"/>
-<div [hidden]="name.valid || name.pristine" style="color: red">
-  Name is required
-</div>
+<input [(ngModel)]="person.name" name="name" id="name" placeholder="Name" required #name="ngModel" />
+<div [hidden]="name.valid || name.pristine" style="color: red">Name is required</div>
 ----
 
-You'll also need to wrap everything in a `<form>` element. Add `<form>` after the `<h3>` tag and close it before the last `</div>`. You'll also need to add an `(ngSubmit)` handler to the form, give it the name of `editForm`, and change the save button to be a regular submit button that's disabled when the form is invalid.
+You'll also need to wrap everything in a `<form>` element. Add `<form>` after the `<h3>` tag and close it before the closing `}` of the `@if` block. You'll also need to add an `(ngSubmit)` handler to the form, give it the name of `editForm`, and change the save button to be a regular submit button that's disabled when the form is invalid.
 
 [source,html]
-.src/app/edit/edit.component.html
+.src/app/edit/edit.html
 ----
-<h3>{{person.name}}</h3>
+<h3>{{ person.name }}</h3>
 <form (ngSubmit)="save()" #editForm="ngForm">
   ...
   <button type="submit" id="save" [disabled]="!editForm.form.valid">Save</button>
-  <button (click)="cancel()" id="cancel">Cancel</button>
+  <button type="button" (click)="cancel()" id="cancel">Cancel</button>
 </form>
 ----
 
@@ -845,7 +786,7 @@ image::ng-demo/edit-form-validation.png[Edit form with validation, 800, scaledwi
 In this screenshot you might notice the address fields are blank, and the save button is enabled. The error in your console explains this.
 
 ----
-If ngModel is used within a form tag, either the name attribute must be set or the form control must be defined as 'standalone' in ngModelOptions.
+NG01352: If ngModel is used within a form tag, either the name attribute must be set or the form control must be defined as 'standalone' in ngModelOptions.
 
 Example 1: <input [(ngModel)]="person.firstName" name="first">
 Example 2: <input [(ngModel)]="person.firstName" [ngModelOptions]="{standalone: true}">
@@ -854,13 +795,13 @@ Example 2: <input [(ngModel)]="person.firstName" [ngModelOptions]="{standalone: 
 To fix this, add a `name` attribute to all the address fields. For example:
 
 [source,html]
-.src/app/edit/edit.component.html
+.src/app/edit/edit.html
 ----
 <address>
-  <input [(ngModel)]="person.address.street" name="street" id="street"><br/>
-  <input [(ngModel)]="person.address.city" name="city" id="city">,
-  <input [(ngModel)]="person.address.state" name="state" id="state" size="2">
-  <input [(ngModel)]="person.address.zip" name="zip" id="zip" size="5">
+  <input [(ngModel)]="person.address.street" name="street" id="street" /><br />
+  <input [(ngModel)]="person.address.city" name="city" id="city" />,
+  <input [(ngModel)]="person.address.state" name="state" id="state" size="2" />
+  <input [(ngModel)]="person.address.zip" name="zip" id="zip" size="5" />
 </address>
 ----
 
@@ -869,59 +810,58 @@ Now values display in all fields, `name` is required, and save is disabled when 
 .Edit form with names and validation
 image::ng-demo/edit-form-names.png[Edit form with names and validation, 800, scaledwidth="100%", align=center]
 
-To learn more about forms and validation, see https://angular.io/guide/form-validation[Angular's Validating form input documentation].
+To learn more about forms and validation, see https://angular.dev/guide/forms/form-validation[Angular's Validating form input documentation].
 
 == Unit and End-to-End Testing
 
 Now that you've built an application, it's important to test it to ensure it works. The best reason for writing tests is to automate your testing. Without tests, you'll likely be testing manually. This manual testing will take longer and longer as your application grows.
 
-In this section, you'll learn to use http://jasmine.github.io/[Jasmine] for unit testing controllers and https://www.cypress.io/[Cypress] for integration testing.
+In this section, you'll learn to use https://vitest.dev/[Vitest] for unit testing components and services and https://www.cypress.io/[Cypress] for integration testing.
 
 === Fix the Tests
 
 If you run `ng test`, you'll likely get failures for the components and service you created. These failures will be solved as you complete the section below. The `ng test` command will start a process that listens for changes, so all you need to do is edit/save files, and tests will be automatically run again.
 
-TIP: You can use `x` and `f` prefixes before `describe` and `it` functions to _exclude_ or _only_ run a particular test.
+TIP: You can use `describe.skip()` and `it.skip()` to _exclude_ tests, or `describe.only()` and `it.only()` to run only a particular test.
 
-=== Fix the `AppComponent` test
+=== Fix the `App` component test
 
-If you changed the `app.component.html` template as I did, you'll need to modify `app.component.spec.ts` to account for the change in HTML. Change its last test to look for an `<h1>` element and the welcome message inside it.
+If you changed the `app.html` template as I did, you'll need to modify `app.spec.ts` to account for the change in HTML. Change its last test to look for an `<h1>` element and the welcome message inside it.
 
+// source: src/app/app.spec.ts /^  it\('should render title', async \(\) => \{$/../^  \}\);$/
 [source,typescript]
-.src/app/app.component.spec.ts
+.src/app/app.spec.ts
 ----
-it('should render title', () => {
-  const fixture = TestBed.createComponent(AppComponent);
-  fixture.detectChanges();
-  const compiled = fixture.nativeElement as HTMLElement;
-  expect(compiled.querySelector('h1')?.textContent)
-    .toContain('Welcome to ng-demo!');
-});
+  it('should render title', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('h1')?.textContent).toContain('Welcome to ng-demo!');
+  });
 ----
 
 Now this test should pass.
 
 === Unit test the SearchService
 
-Modify `search.service.spec.ts` and set up the test's infrastructure (a.k.a. `TestBed`) using `HttpClientTestingModule` and `HttpTestingController`.
+Modify `search-service.spec.ts` and set up the test's infrastructure (a.k.a. `TestBed`) using `provideHttpClientTesting()` and `HttpTestingController`.
 
 [source,typescript]
-.src/app/shared/search/search.service.spec.ts
+.src/app/shared/search/search-service.spec.ts
 ----
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { SearchService } from './search.service';
-import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
+import { Person, SearchService } from './search-service';
 
 describe('SearchService', () => {
   let service: SearchService;
   let httpMock: HttpTestingController;
 
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [HttpClientTestingModule],
-      providers: [SearchService]
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
     });
-
     service = TestBed.inject(SearchService);
     httpMock = TestBed.inject(HttpTestingController);
   });
@@ -936,34 +876,26 @@ Now, you will likely see some errors about the test stubs that Angular CLI creat
 
 [%autofit]
 ----
-NullInjectorError: R3InjectorError(DynamicTestModule)[SearchService -> HttpClient -> HttpClient]:
-  NullInjectorError: No provider for HttpClient!
-
-NullInjectorError: R3InjectorError(DynamicTestModule)[ActivatedRoute -> ActivatedRoute]:
-  NullInjectorError: No provider for ActivatedRoute!
+NG0201: No provider found for `ActivatedRoute`. Source: Standalone[_Search].
 ----
 
-`HttpTestingController` allows you to mock requests and use its `flush()` method to provide response values. Since the HTTP request methods return an `Observable`, you can subscribe to it and create expectations in the callback methods. Add the first test of `getAll()` to `search.service.spec.ts`.
+`HttpTestingController` allows you to mock requests and use its `flush()` method to provide response values. Since the HTTP request methods return an `Observable`, you can subscribe to it and create expectations in the callback methods. Add the first test of `getAll()` to `search-service.spec.ts`.
 
-The test below should be on the same level as `beforeEach`. Passing the `done` function into the test ensures the test doesn't complete and exit before all the asserts are run.
+The test below should be on the same level as `beforeEach`. `flush()` sends the response synchronously, so the expectations in `subscribe()` run before the test ends.
 
 [source,typescript]
-.src/app/shared/search/search.service.spec.ts
+.src/app/shared/search/search-service.spec.ts
 ----
-it('should retrieve all search results', (done) => {
-  const mockResponse = [
-    {name: 'Nikola Jokić'},
-    {name: 'Mike Malone'}
-  ];
+it('should retrieve all search results', () => {
+  const mockResponse = [{ name: 'Nikola Jokić' }, { name: 'Mike Malone' }];
 
-  service.getAll().subscribe((people: any) => {
+  service.getAll().subscribe((people: Person[]) => {
     expect(people.length).toBe(2);
     expect(people[0].name).toBe('Nikola Jokić');
     expect(people).toEqual(mockResponse);
-    done();
   });
 
-  const req = httpMock.expectOne('assets/data/people.json');
+  const req = httpMock.expectOne('data/people.json');
   expect(req.request.method).toBe('GET');
   req.flush(mockResponse);
 });
@@ -972,7 +904,7 @@ it('should retrieve all search results', (done) => {
 While you're there, add an `afterEach()` to verify requests.
 
 [source,typescript]
-.src/app/shared/search/search.service.spec.ts
+.src/app/shared/search/search-service.spec.ts
 ----
 afterEach(() => {
   httpMock.verify();
@@ -981,89 +913,79 @@ afterEach(() => {
 
 Add a couple more tests for filtering by search term and fetching by id.
 
+// source: src/app/shared/search/search-service.spec.ts /^  it\('should filter by search term', \(\) => \{$/+26
 [source,typescript]
-.src/app/shared/search/search.service.spec.ts
+.src/app/shared/search/search-service.spec.ts
 ----
-it('should filter by search term', (done) => {
-  const mockResponse = [{name: 'Nikola Jokić'}];
+  it('should filter by search term', () => {
+    const mockResponse = [{ name: 'Nikola Jokić' }];
 
-  service.search('nik').subscribe((people: any) => {
-    expect(people.length).toBe(1);
-    expect(people[0].name).toBe('Nikola Jokić');
-    done();
+    service.search('nik').subscribe((people: Person[]) => {
+      expect(people.length).toBe(1);
+      expect(people[0].name).toBe('Nikola Jokić');
+    });
+
+    const req = httpMock.expectOne('data/people.json');
+    expect(req.request.method).toBe('GET');
+    req.flush(mockResponse);
   });
 
-  const req = httpMock.expectOne('assets/data/people.json');
-  expect(req.request.method).toBe('GET');
-  req.flush(mockResponse);
-});
+  it('should fetch by id', () => {
+    const mockResponse = [
+      { id: 1, name: 'Nikola Jokić' },
+      { id: 2, name: 'Mike Malone' },
+    ];
 
-it('should fetch by id', (done) => {
-  const mockResponse = [
-    {id: 1, name: 'Nikola Jokić'},
-    {id: 2, name: 'Mike Malone'}
-  ];
+    service.get(2).subscribe(person => {
+      expect(person?.name).toBe('Mike Malone');
+    });
 
-  service.get(2).subscribe((person: any) => {
-    expect(person.name).toBe('Mike Malone');
-    done();
+    const req = httpMock.expectOne('data/people.json');
+    expect(req.request.method).toBe('GET');
+    req.flush(mockResponse);
   });
-
-  const req = httpMock.expectOne('assets/data/people.json');
-  expect(req.request.method).toBe('GET');
-  req.flush(mockResponse);
-});
 ----
 
-=== Unit test the SearchComponent
+=== Unit test the Search component
 
-To unit test the `SearchComponent`, you can mock the methods in `SearchService` with http://angular-tips.com/blog/2021/07/unit-testing-spies-and-mocks/[spies]. These allow you to _spy_ on functions to check if they were called.
+To unit test the `Search` component, you can mock the methods in `SearchService` with http://angular-tips.com/blog/2021/07/unit-testing-spies-and-mocks/[spies]. These allow you to _spy_ on functions to check if they were called.
 
-You can use `TestBed.configureTestingModule()` to set up `ActivatedRoute` to have a specific parameter. In the second `beforeEach()`, you can see that the `search()` method is spied on, and its results are mocked. The response isn't important in this case because you're just unit testing the `SearchComponent`.
+You can use `TestBed.configureTestingModule()` to set up `ActivatedRoute` to have a specific parameter. In `beforeEach()`, you can see that the `search()` method is spied on with `vi.spyOn()`, and its results are mocked. The response isn't important in this case because you're just unit testing the `Search` component.
 
 [source,typescript]
-.src/app/search/search.component.spec.ts
+.src/app/search/search.spec.ts
 ----
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { SearchComponent } from './search.component';
-import { SearchService } from '../shared';
 import { ActivatedRoute } from '@angular/router';
-import { RouterTestingModule } from '@angular/router/testing';
-import { FormsModule } from '@angular/forms';
 import { of } from 'rxjs';
-import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { SearchService } from '../shared';
+import { Search } from './search';
 
-describe('SearchComponent', () => {
-  let component: SearchComponent;
-  let fixture: ComponentFixture<SearchComponent>;
+describe('Search', () => {
+  let component: Search;
+  let fixture: ComponentFixture<Search>;
   let mockSearchService: SearchService;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [SearchComponent],
+      imports: [Search],
       providers: [
-        {
-          provide: ActivatedRoute,
-          useValue: {
-            snapshot: {
-              params: {term: 'nikola'}
-            }
-          }
-        }
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { params: { term: 'nikola' } } } },
       ],
-      imports: [FormsModule, RouterTestingModule, HttpClientTestingModule]
     }).compileComponents();
-  });
 
-  beforeEach(() => {
     // mock response
     mockSearchService = TestBed.inject(SearchService);
-    mockSearchService.search = jasmine.createSpy().and.returnValue(of([]));
+    vi.spyOn(mockSearchService, 'search').mockReturnValue(of([]));
 
     // initialize component
-    fixture = TestBed.createComponent(SearchComponent);
+    fixture = TestBed.createComponent(Search);
     component = fixture.componentInstance;
-    fixture.detectChanges();
+    await fixture.whenStable();
   });
 
   it('should create', () => {
@@ -1074,115 +996,106 @@ describe('SearchComponent', () => {
 
 Add two tests, one to verify a search term is used when it's set on the component, and a second to verify search is called when a term is passed in as a route parameter.
 
+// source: src/app/search/search.spec.ts /^  it\('should search when a term is set and search\(\) is called', \(\) => \{$/+8
 [source,typescript]
-.src/app/search/search.component.spec.ts
+.src/app/search/search.spec.ts
 ----
-it('should search when a term is set and search() is called', () => {
-  component = fixture.componentInstance;
-  component.query = 'J';
-  component.search();
-  expect(mockSearchService.search).toHaveBeenCalledWith('J');
-});
+  it('should search when a term is set and search() is called', () => {
+    component.query = 'J';
+    component.search();
+    expect(mockSearchService.search).toHaveBeenCalledWith('J');
+  });
 
-it('should search automatically when a term is on the URL', () => {
-  fixture.detectChanges();
-  expect(mockSearchService.search).toHaveBeenCalledWith('nikola');
-});
+  it('should search automatically when a term is on the URL', () => {
+    expect(mockSearchService.search).toHaveBeenCalledWith('nikola');
+  });
 ----
 
 [.text-left]
-Update the test for `EditComponent`, verifying fetching a single record works. Notice how you can access the component directly with `fixture.componentInstance`, or its rendered version with `fixture.nativeElement`.
+Update the test for the `Edit` component, verifying fetching a single record works. Notice how you can access the component directly with `fixture.componentInstance`, or its rendered version with `fixture.nativeElement`.
 
+// source: src/app/edit/edit.spec.ts
 [source,typescript]
-.src/app/edit/edit.component.spec.ts
+.src/app/edit/edit.spec.ts
 ----
-import { EditComponent } from './edit.component';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { Address, Person, SearchService } from '../shared';
 import { ActivatedRoute } from '@angular/router';
-import { FormsModule } from '@angular/forms';
 import { of } from 'rxjs';
-import { HttpClientTestingModule } from '@angular/common/http/testing';
+import { Address, Person, SearchService } from '../shared';
+import { Edit } from './edit';
 
-describe('EditComponent', () => {
+describe('Edit', () => {
   let mockSearchService: SearchService;
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      declarations: [EditComponent],
+      imports: [Edit],
       providers: [
-        {
-          provide: ActivatedRoute,
-          useValue: {
-            snapshot: {
-              params: {id: 1}
-            }
-          }
-        }
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: ActivatedRoute, useValue: { snapshot: { params: { id: 1 } } } },
       ],
-      imports: [FormsModule, HttpClientTestingModule]
     }).compileComponents();
 
     mockSearchService = TestBed.inject(SearchService);
   });
 
-  it('should fetch a single record', () => {
-    const fixture = TestBed.createComponent(EditComponent);
+  it('should fetch a single record', async () => {
+    const fixture = TestBed.createComponent(Edit);
 
-    const person = new Person({id: 1, name: 'Michael Porter Jr.'});
-    person.address = new Address({city: 'Denver'});
+    const person = new Person({ id: 1, name: 'Michael Porter Jr.' });
+    person.address = new Address({ city: 'Denver' });
 
     // mock response
-    spyOn(mockSearchService, 'get').and.returnValue(of(person));
+    vi.spyOn(mockSearchService, 'get').mockReturnValue(of(person));
 
     // initialize component
-    fixture.detectChanges();
+    await fixture.whenStable();
 
     // verify service was called
     expect(mockSearchService.get).toHaveBeenCalledWith(1);
 
     // verify data was set on component when initialized
-    const editComponent = fixture.componentInstance;
-    expect(editComponent.person.address.city).toBe('Denver');
+    expect(fixture.componentInstance.person()?.address.city).toBe('Denver');
 
     // verify HTML renders as expected
-    const compiled = fixture.nativeElement;
-    expect(compiled.querySelector('h3').innerHTML)
-      .toBe('Michael Porter Jr.');
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('h3')?.innerHTML).toBe('Michael Porter Jr.');
   });
 });
 ----
 
-You should see "`Executed 11 of 11 [green]#SUCCESS#" in the shell window that's running `ng test`. If you don't, try canceling the command and restarting.
+You should see "`Tests  10 passed (10)`" in the shell window that's running `ng test`. If you don't, try canceling the command and restarting.
 
 === Integration test the search UI
 
 To test if the application works end-to-end, you can write tests with http://www.cypress.io/[Cypress]. These are also known as integration tests since they test the _integration_ between all application layers.
 
-If you're an experienced Angular developer, you might be wondering, "`What happened to Protractor?`" Protractor support was https://github.com/angular/protractor/issues/5502[removed in Angular 12], and other options such as Cypress, WebdriverIO, and TestCafe are being considered for future versions.
-
-TIP: If you're experienced with Protractor, see https://docs.cypress.io/guides/migrating-to-cypress/protractor[Migrating from Protractor to Cypress].
+Angular CLI doesn't include an end-to-end testing tool. When you run `ng e2e` for the first time, it asks you to pick one, such as Cypress, Playwright, Nightwatch, WebdriverIO, or Puppeteer.
 
 To add Cypress to your Angular project, you can use the official https://www.npmjs.com/package/@cypress/schematic[Cypress Angular Schematic].
 
 ----
-ng add @cypress/schematic
+ng add @cypress/schematic@6.0.0
 ----
 
 When prompted to proceed and use Cypress for `ng e2e`, answer "`Yes`".
 
 This will add Cypress as a dependency and create configuration files to work with Angular and TypeScript. Rename `cypress/e2e/spec.cy.ts` to `home.cy.ts` and change it to look for the title of your app.
 
+// source: cypress/e2e/home.cy.ts
 [source,typescript]
-.cypress/e2e/home.spec.ts
+.cypress/e2e/home.cy.ts
 ----
 describe('Home', () => {
   it('Visits the initial project page', () => {
-    cy.visit('/')
-    cy.contains('Welcome to ng-demo!')
-    cy.contains('Search')
-  })
-})
+    cy.visit('/');
+    cy.contains('Welcome to ng-demo!');
+    cy.contains('Search');
+  });
+});
 ----
 
 Then, run `ng e2e`. This will compile your app, start it on `http://localhost:4200`, and launch the Cypress Electron app.
@@ -1192,7 +1105,7 @@ image::ng-demo/cypress-electron-app.png[Cypress Electron App, 800, scaledwidth="
 
 If you click on the file name, it'll launch a browser and run the test. You can use this feature to step through your tests, find selectors for elements, and much more. You can learn more about Cypress' features at https://armno.in.th/2020/02/26/cypress-angular-integration-testing/[Setting up Cypress for an Angular Project].
 
-I prefer the Protractor experience, where you could just run the command, it would run all the tests, and the user doesn't need to interact. You can do this with Cypress too!
+You can also run all the tests from the command line, with no interaction.
 
 The Cypress Angular Schematic added a few scripts to your `package.json`:
 
@@ -1218,20 +1131,6 @@ Then, run the Cypress tests for it in another window:
 npm run cypress:run
 ----
 
-[TIP]
-====
-You might notice Cypress creates a video. You can disable this by adding `video: false` to your `cypress.config.ts` file.
-
-[source,typescript]
-----
-export default defineConfig({
-  e2e: { ... },
-  video: false,
-  component: { ... }
-})
-----
-====
-
 The `npm run cypress:run` command will run a headless browser so that you won't see anything happening on your screen.
 
 If you want to see the tests run, append `-- --browser chrome --headed` to the command. Add this to your `package.json` if you want to make it the default. See Cypress' https://docs.cypress.io/guides/guides/launching-browsers[launching browsers] documentation for a list of supported browsers.
@@ -1240,7 +1139,7 @@ You can also install https://www.npmjs.com/package/concurrently[concurrently] to
 
 [source,shell]
 ----
-npm install -D concurrently
+npm install -D -E concurrently@10.0.6
 ----
 
 Then, add a `cy:run` script to your `package.json`:
@@ -1259,13 +1158,13 @@ Then, you can run `npm run cy:run` to start your app and continuously run end-to
 
 Create another end-to-end test in `cypress/e2e/search.cy.ts` to verify the search feature works. Populate it with the following code:
 
+// source: cypress/e2e/search.cy.ts
 [source,typescript]
 .cypress/e2e/search.cy.ts
 ----
 describe('Search', () => {
-
   beforeEach(() => {
-    cy.visit('/search')
+    cy.visit('/search');
   });
 
   it('should have an input and search button', () => {
@@ -1284,18 +1183,18 @@ describe('Search', () => {
 
 === Testing the edit feature
 
-Create a `cypress/e2e/edit.cy.ts` test to verify the `EditComponent` renders a person's information and that their information can be updated.
+Create a `cypress/e2e/edit.cy.ts` test to verify the `Edit` component renders a person's information and that their information can be updated.
 
+// source: cypress/e2e/edit.cy.ts
 [source,typescript]
 .cypress/e2e/edit.cy.ts
 ----
 describe('Edit', () => {
-
   beforeEach(() => {
-    cy.visit('/edit/1')
+    cy.visit('/edit/1');
   });
 
-  it('should allow viewing a person',  () => {
+  it('should allow viewing a person', () => {
     cy.get('h3').should('have.text', 'Nikola Jokić');
     cy.get('#name').should('have.value', 'Nikola Jokić');
     cy.get('#street').should('have.value', '2000 16th Street');
@@ -1319,20 +1218,25 @@ image::ng-demo/cypress-success.png[Cypress success, 800, scaledwidth="100%", ali
 
 If you made it this far and have all your specs passing—congratulations! You're well on your way to writing quality code with Angular and verifying it works.
 
-You can see the test coverage of your project by running `ng test --no-watch --code-coverage`.
+You can see the test coverage of your project with Vitest's coverage provider. Install it, then run `ng test --no-watch --coverage`.
+
+----
+npm install -D -E @vitest/coverage-v8@5.1.2
+ng test --no-watch --coverage
+----
 
 You'll see a printout of code coverage in your terminal window.
 
 ----
-============================ Coverage summary ============================
-Statements   : 79.41% ( 54/68 )
-Branches     : 76.31% ( 29/38 )
-Functions    : 83.33% ( 25/30 )
-Lines        : 78.46% ( 51/65 )
-==========================================================================
+=============================== Coverage summary ===============================
+Statements   : 73.05% ( 122/167 )
+Branches     : 68.53% ( 61/89 )
+Functions    : 52.94% ( 18/34 )
+Lines        : 72.54% ( 74/102 )
+================================================================================
 ----
 
-You can also open `coverage/ng-demo/index.html` in your browser. You might notice that the `EditComponent` could use some additional coverage.
+You can also open `coverage/ng-demo/index.html` in your browser. You might notice that the `Edit` component could use some additional coverage.
 
 .Test coverage
 image::ng-demo/test-coverage.png[Test coverage, 800, scaledwidth="100%", align=center]
@@ -1363,6 +1267,7 @@ If you've checked your project into GitHub, you can use GitHub Actions.
 
 Create a `.github/workflows/main.yml` file. Add the following YAML to it. This will run both unit tests and integration tests with Cypress.
 
+// source: .github/workflows/main.yml
 [source,yaml]
 ----
 name: Demo CI
@@ -1375,22 +1280,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v3
-      - name: Use Node 18
-        uses: actions/setup-node@v3
+        uses: actions/checkout@v7
+      - name: Use Node 24
+        uses: actions/setup-node@v7
         with:
-          node-version: 18
-      - name: Install latest Chrome
-        run: |
-          sudo apt update
-          sudo apt --only-upgrade install google-chrome-stable
-          google-chrome --version
+          node-version: 24
       - name: Install dependencies
         run: npm ci
       - name: Run unit tests
-        run: xvfb-run npm test -- --watch=false
+        run: npm test -- --watch=false
       - name: Run integration tests
-        uses: cypress-io/github-action@v5
+        uses: cypress-io/github-action@v7
         with:
           browser: chrome
           start: npm start
@@ -1408,10 +1308,11 @@ If you've checked your project into source control, you can use Jenkins to autom
 
 . Create a `Jenkinsfile` in the root directory and commit/push it.
 +
+// source: Jenkinsfile
 [source,groovy]
 ----
 node {
-    def nodeHome = tool name: 'node-18', type: 'jenkins.plugins.nodejs.tools.NodeJSInstallation'
+    def nodeHome = tool name: 'node-24', type: 'jenkins.plugins.nodejs.tools.NodeJSInstallation'
     env.PATH = "${nodeHome}/bin:${env.PATH}"
 
     stage('check tools') {
@@ -1543,115 +1444,130 @@ TIP: You can watch your app's logs using `heroku logs --tail`.
 To integrate Bootstrap and Bootstrap widgets into your Angular CLI-generated app, install https://ng-bootstrap.github.io/[NG Bootstrap].
 
 ----
-ng add @ng-bootstrap/ng-bootstrap
+ng add @ng-bootstrap/ng-bootstrap@21.0.0
 ----
 
-This will install Bootstrap, NG Bootstrap, `@angular/localize`, and `@popperjs/core`. It will also configure Angular to use Bootstrap for CSS and import `NgbModule` in `app.module.ts`.
+This will install Bootstrap, NG Bootstrap, `@angular/localize`, and `@popperjs/core`. It will also configure Angular to use Bootstrap for CSS and add `NgbModule` to the providers in `app.config.ts`.
 
-Then, change your HTML templates to use Bootstrap classes. For example, change `app.component.html` to be the following:
+Then, change your HTML templates to use Bootstrap classes. For example, change `app.html` to be the following:
 
+// source: bootstrap:src/app/app.html
 [source,html]
-.src/app/app.component.html
+.src/app/app.html
 ----
 <nav class="navbar navbar-light bg-secondary">
   <div class="container-fluid">
-    <a class="navbar-brand text-light" href="#">Welcome to {{ title }}!</a>
+    <a class="navbar-brand text-light" href="#">Welcome to {{ title() }}!</a>
   </div>
 </nav>
 <div class="container-fluid">
-  <router-outlet></router-outlet>
+  <router-outlet />
 </div>
 ----
 
 You'll also need to change its test to look for `nav` instead of `h1`.
 
 [source,typescript]
-.src/app/app.component.spec.ts
+.src/app/app.spec.ts
 ----
-expect(compiled.querySelector('nav')?.textContent)
-  .toContain('Welcome to ng-demo!');
+expect(compiled.querySelector('nav')?.textContent).toContain('Welcome to ng-demo!');
 ----
 
-Update `search.component.html` to add a top margin to the H2, put the form in a grid layout, and add classes to input/button/table elements.
+Update `search.html` to add a top margin to the H2, put the form in a grid layout, and add classes to input/button/table elements.
 
+// source: bootstrap:src/app/search/search.html
 [source,html]
-.src/app/search/search.component.html
+.src/app/search/search.html
 ----
 <h2 class="mt-2">Search</h2>
 <form class="row g-2">
   <div class="col-auto">
-    <input type="search" name="query" [(ngModel)]="query" (keyup.enter)="search()"
-           placeholder="Search" class="form-control ml-2 mr-2">
+    <input type="search" name="query" [(ngModel)]="query" (keyup.enter)="search()" placeholder="Search" class="form-control" />
   </div>
   <div class="col-auto">
     <button type="button" (click)="search()" class="btn btn-primary">Search</button>
   </div>
 </form>
-<table *ngIf="searchResults?.length" class="table">
-  <thead>
-  <tr>
-    <th>Name</th>
-    <th>Phone</th>
-    <th>Address</th>
-  </tr>
-  </thead>
-  <tbody>
-  <tr *ngFor="let person of searchResults; let i=index">
-    <td><a [routerLink]="['/edit', person.id]">{{person.name}}</a></td>
-    <td>{{person.phone}}</td>
-    <td>{{person.address.street}}<br/>
-      {{person.address.city}}, {{person.address.state}} {{person.address.zip}}
-    </td>
-  </tr>
-  </tbody>
-</table>
+@if (searchResults().length) {
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Name</th>
+        <th>Phone</th>
+        <th>Address</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (person of searchResults(); track person.id) {
+        <tr>
+          <td><a [routerLink]="['/edit', person.id]">{{ person.name }}</a></td>
+          <td>{{ person.phone }}</td>
+          <td>
+            {{ person.address.street }}<br />
+            {{ person.address.city }}, {{ person.address.state }} {{ person.address.zip }}
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}
 ----
 
-Make similar changes to `edit.component.html`:
+Make similar changes to `edit.html`:
 
+// source: bootstrap:src/app/edit/edit.html
 [source,html]
-.src/app/edit/edit.component.html
+.src/app/edit/edit.html
 ----
-<div *ngIf="person" class="col-8">
-  <h3 class="mt-2">{{person.name}}</h3>
-  <form (ngSubmit)="save()" #editForm="ngForm">
-    <div>
-      <label>Id:</label>
-      {{person.id}}
-    </div>
-    <div class="form-group">
-      <label for="name">Name:</label>
-      <input [(ngModel)]="person.name" name="name" id="name" placeholder="Name" required class="form-control" #name="ngModel"
-             [ngClass]="{'is-invalid': name.touched && name.invalid, 'is-valid': name.touched && name.valid}"/>
-      <div [hidden]="name.valid || name.pristine" style="display: block" class="invalid-feedback">
-        Name is required
+@if (person(); as person) {
+  <div class="col-8">
+    <h3 class="mt-2">{{ person.name }}</h3>
+    <form (ngSubmit)="save()" #editForm="ngForm">
+      <div>
+        <label>Id:</label>
+        {{ person.id }}
       </div>
-    </div>
-    <div class="form-group">
-      <label>Phone:</label>
-      <input [(ngModel)]="person.phone" name="phone" id="phone" placeholder="Phone" class="form-control"/>
-    </div>
-    <fieldset class="form-group">
-      <legend class="col-form-legend">Address:</legend>
-      <address>
-        <input [(ngModel)]="person.address.street" name="street" id="street" class="form-control mb-2">
-        <div class="row">
-          <div class="col-6">
-            <input [(ngModel)]="person.address.city" name="city" id="city" class="form-control">
+      <div class="mb-3">
+        <label for="name" class="form-label">Name:</label>
+        <input
+          [(ngModel)]="person.name"
+          name="name"
+          id="name"
+          placeholder="Name"
+          required
+          class="form-control"
+          #name="ngModel"
+          [class.is-invalid]="name.touched && name.invalid"
+          [class.is-valid]="name.touched && name.valid"
+        />
+        <div [hidden]="name.valid || name.pristine" style="display: block" class="invalid-feedback">Name is required</div>
+      </div>
+      <div class="mb-3">
+        <label for="phone" class="form-label">Phone:</label>
+        <input [(ngModel)]="person.phone" name="phone" id="phone" placeholder="Phone" class="form-control" />
+      </div>
+      <fieldset class="mb-3">
+        <legend>Address:</legend>
+        <address>
+          <input [(ngModel)]="person.address.street" name="street" id="street" class="form-control mb-2" />
+          <div class="row">
+            <div class="col-6">
+              <input [(ngModel)]="person.address.city" name="city" id="city" class="form-control" />
+            </div>
+            <div class="col-3">
+              <input [(ngModel)]="person.address.state" name="state" id="state" size="2" class="form-control" />
+            </div>
+            <div class="col-3">
+              <input [(ngModel)]="person.address.zip" name="zip" id="zip" size="5" class="form-control" />
+            </div>
           </div>
-          <div class="col-3">
-            <input [(ngModel)]="person.address.state" name="state" id="state" size="2" class="form-control">
-          </div>
-          <div class="col-3">
-            <input [(ngModel)]="person.address.zip" name="zip" id="zip" size="5" class="form-control">
-          </div>
-        </div>
-      </address>
-    </fieldset>
-    <button type="submit" id="save" class="btn btn-primary" [disabled]="!editForm.form.valid">Save</button>
-    <button (click)="cancel()" id="cancel" class="btn btn-light">Cancel</button>
-  </form>
-</div>
+        </address>
+      </fieldset>
+      <button type="submit" id="save" class="btn btn-primary me-1" [disabled]="!editForm.form.valid">Save</button>
+      <button type="button" (click)="cancel()" id="cancel" class="btn btn-light">Cancel</button>
+    </form>
+  </div>
+}
 ----
 
 After modifying your templates, the edit screen will look as follows:
@@ -1664,205 +1580,189 @@ image::ng-demo/bootstrap.png[Bootstrap, 800, scaledwidth="100%", align=center]
 To integrate Angular Material into your Angular CLI-generated app, install https://material.angular.io/[Angular Material].
 
 ----
-ng add @angular/material
+ng add @angular/material@22.3.0
 ----
 
 When prompted for the theme, pick the one you prefer, using the links to preview them. Accept the defaults for the other questions.
 
-Add the relevant Material modules as imports in `app.module.ts`:
+Each component imports the Material components its template uses. Add `MatToolbar` to the `imports` in `app.ts`.
 
-[source,javascript]
-.src/app/app.module.ts
-----
-import { MatButtonModule } from '@angular/material/button';
-import { MatListModule } from '@angular/material/list';
-import { MatInputModule } from '@angular/material/input';
-import { MatIconModule } from '@angular/material/icon';
-import { MatToolbarModule } from '@angular/material/toolbar';
-
-@NgModule({
-  ...
-  imports: [
-    ...
-    MatButtonModule,
-    MatIconModule,
-    MatInputModule,
-    MatListModule,
-    MatToolbarModule
-  ],
-  ...
-})
-----
-
-Then, change your HTML templates to use Material components. For example, change `<h1>` in `app.component.html` to `<mat-toolbar>`.
-
-[source,html]
-.src/app/app.component.html
-----
-<mat-toolbar>Welcome to {{ title }}!</mat-toolbar>
-----
-
-You'll also need to change this component's test to import Material modules and look for `mat-toolbar` instead of `h1`.
-
+// source: material:src/app/app.ts
 [source,typescript]
-.src/app/app.component.spec.ts
+.src/app/app.ts
 ----
-import { TestBed } from '@angular/core/testing';
-import { MatListModule } from '@angular/material/list';
-import { MatToolbarModule } from '@angular/material/toolbar';
+import { Component, signal } from '@angular/core';
+import { MatToolbar } from '@angular/material/toolbar';
+import { RouterOutlet } from '@angular/router';
 
-describe('AppComponent', () => {
-  beforeEach(async () => {
-    await TestBed.configureTestingModule({
-      imports: [
-        RouterTestingModule,
-        MatListModule,
-        MatToolbarModule
-      ],
-      declarations: [
-        AppComponent
-      ],
-    }).compileComponents();
-  });
-
-  ...
-  it('should render title', () => {
-     ...
-     expect(compiled.querySelector('mat-toolbar')?.textContent)
-       .toContain('Welcome to ng-demo!');
-  });
+@Component({
+  imports: [MatToolbar, RouterOutlet],
+  selector: 'app-root',
+  styleUrl: './app.css',
+  templateUrl: './app.html',
+})
+export class App {
+  protected readonly title = signal('ng-demo');
 }
 ----
 
-Update `search.component.html` to use Material components.
+Then, change your HTML templates to use Material components. For example, change `<h1>` in `app.html` to `<mat-toolbar>`.
 
+// source: material:src/app/app.html
 [source,html]
-.src/app/search/search.component.html
+.src/app/app.html
+----
+<mat-toolbar>Welcome to {{ title() }}!</mat-toolbar>
+
+<router-outlet />
+----
+
+You'll also need to change this component's test to look for `mat-toolbar` instead of `h1`.
+
+[source,typescript]
+.src/app/app.spec.ts
+----
+expect(compiled.querySelector('mat-toolbar')?.textContent).toContain('Welcome to ng-demo!');
+----
+
+Update `search.html` to use Material components.
+
+// source: material:src/app/search/search.html
+[source,html]
+.src/app/search/search.html
 ----
 <h2>Search</h2>
 <form>
   <mat-form-field>
-    <input matInput type="search" name="query" placeholder="Search"
-           [(ngModel)]="query" (keyup.enter)="search()">
+    <input matInput type="search" name="query" placeholder="Search" [(ngModel)]="query" (keyup.enter)="search()" />
   </mat-form-field>
-  <button mat-mini-fab (click)="search()"><mat-icon>search</mat-icon></button>
+  <button mat-mini-fab type="button" (click)="search()"><mat-icon>search</mat-icon></button>
 </form>
-<mat-list *ngIf="searchResults?.length" flex>
-  <mat-list-item *ngFor="let person of searchResults; let i=index">
-    <div class="mat-list-item-text">
-      <div mat-line><a [routerLink]="['/edit', person.id]">{{person.name}}</a></div>
-      <div mat-line>{{person.phone}}</div>
-      <div mat-line>{{person.address.street}}<br/>
-        {{person.address.city}}, {{person.address.state}} {{person.address.zip}}</div>
-    </div>
-  </mat-list-item>
-</mat-list>
-----
-
-Update this component's test to be aware of these components.
-
-[source,typescript]
-.src/app/search/search.component.spec.ts
-----
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-import { MatListModule } from '@angular/material/list';
-import { MatIconModule } from '@angular/material/icon';
-import { MatInputModule } from '@angular/material/input';
-
-describe('SearchComponent', () => {
-  ...
-  beforeEach(async () => {
-    ...
-
-    await TestBed.configureTestingModule({
-      ...
-      imports: [FormsModule, RouterTestingModule, HttpClientTestingModule,
-        MatListModule, MatIconModule, MatInputModule, NoopAnimationsModule]
-    }).compileComponents();
-  });
-
-  ...
+@if (searchResults().length) {
+  <mat-list>
+    @for (person of searchResults(); track person.id) {
+      <mat-list-item lines="3">
+        <span matListItemTitle><a [routerLink]="['/edit', person.id]">{{ person.name }}</a></span>
+        <span matListItemLine>{{ person.phone }}</span>
+        <span matListItemLine>
+          {{ person.address.street }}, {{ person.address.city }}, {{ person.address.state }} {{ person.address.zip }}
+        </span>
+      </mat-list-item>
+    }
+  </mat-list>
 }
 ----
 
-Replace the plain ol' HTML inputs in `edit.component.html` with Material components.
+Then add the Material components it uses to the `imports` in `search.ts`.
 
-[source,html]
-.src/app/edit/edit.component.html
+// source: material:src/app/search/search.ts /^import \{ Component, OnInit, inject, signal \} from '@angular\/core';$/../^  templateUrl: '.\/search.html',$/
+[source,typescript]
+.src/app/search/search.ts
 ----
-<div *ngIf="person">
-  <h3>{{person.name}}</h3>
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatMiniFabButton } from '@angular/material/button';
+import { MatIcon } from '@angular/material/icon';
+import { MatFormField, MatInput } from '@angular/material/input';
+import { MatList, MatListItem, MatListItemLine, MatListItemTitle } from '@angular/material/list';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { Person, SearchService } from '../shared';
+
+@Component({
+  imports: [
+    FormsModule,
+    MatFormField,
+    MatIcon,
+    MatInput,
+    MatList,
+    MatListItem,
+    MatListItemLine,
+    MatListItemTitle,
+    MatMiniFabButton,
+    RouterLink,
+  ],
+  selector: 'app-search',
+  styleUrl: './search.css',
+  templateUrl: './search.html',
+----
+
+Because the component brings its own imports, its test doesn't need to change.
+
+Replace the plain ol' HTML inputs in `edit.html` with Material components.
+
+// source: material:src/app/edit/edit.html
+[source,html]
+.src/app/edit/edit.html
+----
+@if (person(); as person) {
+  <h3>{{ person.name }}</h3>
   <form (ngSubmit)="save()" #editForm="ngForm">
     <div>
       <label>Id:</label>
-      {{person.id}}
+      {{ person.id }}
     </div>
     <p>
       <mat-form-field>
-        <input matInput [(ngModel)]="person.name" name="name" id="name" placeholder="Name" required/>
+        <input matInput [(ngModel)]="person.name" name="name" id="name" placeholder="Name" required />
       </mat-form-field>
     </p>
     <p>
       <mat-form-field>
-        <input matInput [(ngModel)]="person.phone" name="phone" id="phone" placeholder="Phone"/>
+        <input matInput [(ngModel)]="person.phone" name="phone" id="phone" placeholder="Phone" />
       </mat-form-field>
     </p>
     <table>
       <tr>
         <td>
           <mat-form-field>
-            <input matInput placeholder="Address" [(ngModel)]="person.address.street" name="street" id="street">
+            <input matInput placeholder="Address" [(ngModel)]="person.address.street" name="street" id="street" />
           </mat-form-field>
         </td>
         <td>
           <mat-form-field>
-            <input matInput placeholder="City" [(ngModel)]="person.address.city" name="city" id="city">
+            <input matInput placeholder="City" [(ngModel)]="person.address.city" name="city" id="city" />
           </mat-form-field>
         </td>
       </tr>
       <tr>
         <td>
           <mat-form-field>
-            <input matInput placeholder="State" #state [(ngModel)]="person.address.state" name="state" id="state" maxlength="2">
+            <input matInput placeholder="State" [(ngModel)]="person.address.state" name="state" id="state" maxlength="2" />
           </mat-form-field>
         </td>
         <td>
           <mat-form-field>
-            <input matInput placeholder="Zip" #postalCode maxlength="5" [(ngModel)]="person.address.zip" name="zip" id="zip">
-            <mat-hint align="end">{{postalCode.value.length}} / 5</mat-hint>
+            <input matInput placeholder="Zip" #postalCode maxlength="5" [(ngModel)]="person.address.zip" name="zip" id="zip" />
+            <mat-hint align="end">{{ postalCode.value.length }} / 5</mat-hint>
           </mat-form-field>
         </td>
       </tr>
     </table>
 
-    <button mat-raised-button type="submit" color="primary" id="save"
-            [disabled]="!editForm.form.valid">Save</button>
-    <button mat-button (click)="cancel(); false" id="cancel">Cancel</button>
+    <button mat-raised-button type="submit" color="primary" id="save" [disabled]="!editForm.form.valid">Save</button>
+    <button mat-button type="button" (click)="cancel()" id="cancel">Cancel</button>
   </form>
-</div>
-----
-
-And import modules used in its test.
-
-[source,typescript]
-.src/app/edit/edit.component.spec.ts
-----
-import { MatInputModule } from '@angular/material/input';
-import { NoopAnimationsModule } from '@angular/platform-browser/animations';
-
-describe('EditComponent', () => {
-  ...
-  beforeEach(async () => {
-    ...
-
-    await TestBed.configureTestingModule({
-      ...
-      imports: [FormsModule, HttpClientTestingModule, MatInputModule, NoopAnimationsModule]
-    }).compileComponents();
-  });
-
-  ...
 }
+----
+
+And add the Material components it uses to the `imports` in `edit.ts`.
+
+// source: material:src/app/edit/edit.ts /^import \{ Component, OnInit, inject, signal \} from '@angular\/core';$/../^  templateUrl: '.\/edit.html',$/
+[source,typescript]
+.src/app/edit/edit.ts
+----
+import { Component, OnInit, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { MatButton } from '@angular/material/button';
+import { MatFormField, MatHint, MatInput } from '@angular/material/input';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Person, SearchService } from '../shared';
+
+@Component({
+  imports: [FormsModule, MatButton, MatFormField, MatHint, MatInput],
+  selector: 'app-edit',
+  styleUrl: './edit.css',
+  templateUrl: './edit.html',
 ----
 
 After completing these changes, the edit screen will look as follows:
@@ -1872,7 +1772,7 @@ image::ng-demo/angular-material.png[Angular Material, 800, scaledwidth="100%", a
 
 Run `npm test` to confirm your unit tests pass.
 
-For Cypress tests, you must modify the list reference in `search.spec.ts` and `edit.spec.ts` to look for Material components instead of table rows.
+For Cypress tests, you must modify the list reference in `search.cy.ts` and `edit.cy.ts` to look for Material components instead of table rows.
 
 [source,typescript]
 ----
@@ -1923,6 +1823,7 @@ The last two properties keep you signed in when you refresh the page.
 
 Make the home page the default route, and add `authGuardFn` to the `/search` and `/edit` routes to require authentication.
 
+// source: auth0:src/app/app.routes.ts
 [source,typescript]
 .src/app/app.routes.ts
 ----
@@ -1945,6 +1846,7 @@ export const routes: Routes = [
 
 Inject the SDK's `AuthService` in `Home` and add methods to log in and out.
 
+// source: auth0:src/app/home/home.ts
 [source,typescript]
 .src/app/home/home.ts
 ----
@@ -1975,6 +1877,7 @@ export class Home {
 
 Use the `isAuthenticated$` and `user$` observables in its template to show a login button, or a welcome message with a link to search.
 
+// source: auth0:src/app/home/home.html
 [source,html]
 .src/app/home/home.html
 ----
@@ -1993,13 +1896,13 @@ Use the `isAuthenticated$` and `user$` observables in its template to show a log
 
 The generated test needs a stand-in for `AuthService`, so add a provider to it.
 
+// source: auth0:src/app/home/home.spec.ts /^import \{ AuthService \} from '@auth0\/auth0\-angular';$/../^import \{ of \} from 'rxjs';$/ /^    await TestBed\.configureTestingModule\(\{$/../^    \}\)\.compileComponents\(\);$/
 [source,typescript]
 .src/app/home/home.spec.ts
 ----
 import { AuthService } from '@auth0/auth0-angular';
 import { of } from 'rxjs';
-...
-
+    ...
     await TestBed.configureTestingModule({
       imports: [Home],
       providers: [{ provide: AuthService, useValue: { isAuthenticated$: of(false) } }],
@@ -2027,80 +1930,67 @@ If everything works—congrats!
 
 ==== Add Authentication to Cypress tests
 
-To make it so you can run your e2e tests with authentication, add a `signIn()` Cypress command in `cypress/support/commands.ts`.
+To make it so you can run your e2e tests with authentication, add a `signIn()` Cypress command in `cypress/support/commands.ts`. It reads your Auth0 domain and credentials with `cy.env()`, then signs in on Auth0's login page with `cy.origin()`.
 
+// source: auth0:cypress/support/commands.ts /^declare global \{$/../^export \{\};$/
 [source,typescript]
+.cypress/support/commands.ts
 ----
-Cypress.Commands.add('signIn', (username, password) => {
-  Cypress.log({
-ifndef::backend-pdf[]
-    message: [`🔐 Authenticating: ${username}`],
-endif::[]
-ifdef::backend-pdf[]
-    message: [`Authenticating: ${username}`],
-endif::[]
-    autoEnd: false,
-  })
-
-  cy.origin(Cypress.env('E2E_DOMAIN'), {args: {username, password}},
-    ({username, password}) => {
-      cy.get('input[name=username]').type(username);
-      cy.get('input[name=password]').type(`${password}{enter}`, {log: false});
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Cypress {
+    interface Chainable {
+      signIn(): Chainable<void>;
     }
-  )
+  }
+}
 
-  cy.url().should('equal', 'http://localhost:4200/home')
-})
+Cypress.Commands.add('signIn', () => {
+  cy.env<{ E2E_DOMAIN: string; E2E_USERNAME: string; E2E_PASSWORD: string }>([
+    'E2E_DOMAIN',
+    'E2E_USERNAME',
+    'E2E_PASSWORD',
+  ]).then(({ E2E_DOMAIN, E2E_USERNAME, E2E_PASSWORD }) => {
+    Cypress.log({
+      message: [`🔐 Authenticating: ${E2E_USERNAME}`],
+      autoEnd: false,
+    });
+
+    cy.origin(E2E_DOMAIN, { args: { username: E2E_USERNAME, password: E2E_PASSWORD } }, ({ username, password }) => {
+      cy.get('input[name=username]').type(username);
+      cy.get('input[name=password]').type(`${password}{enter}`, { log: false });
+    });
+  });
+
+  cy.url().should('equal', 'http://localhost:4200/home');
+});
+
+export {};
 ----
 
-Then, in `cypress/support/e2e.ts`, uncomment the import for `commands` and specify `before()` and `after()` functions that log in and log out before each test.
+Then, replace the contents of `cypress/support/e2e.ts` with an import for `commands` and `beforeEach()` and `afterEach()` functions that log in and log out around each test.
 
+// source: auth0:cypress/support/e2e.ts
 [source,typescript]
+.cypress/support/e2e.ts
 ----
 import './commands';
 
 beforeEach(() => {
-  cy.visit('/')
-  cy.get('#login').click()
-  cy.signIn(
-    Cypress.env('E2E_USERNAME'),
-    Cypress.env('E2E_PASSWORD')
-  )
-})
+  cy.visit('/');
+  cy.get('#login').click();
+  cy.signIn();
+});
 
 afterEach(() => {
-  cy.visit('/')
-  cy.get('#logout').click()
-})
+  cy.visit('/');
+  cy.get('#logout').click();
+});
 ----
 
 Modify `cypress/e2e/home.cy.ts` to remove the line with `cy.visit('/')`.
 
-Next, configure your domain and credentials in `cypress.config.ts`.
-
-[source,json]
-----
-"env": {
-  "E2E_DOMAIN": "YOUR_AUTH0_DOMAIN",
-  "E2E_USERNAME": "YOUR_AUTH0_USERNAME",
-  "E2E_PASSWORD": "YOUR_AUTH0_PASSWORD"
-},
-----
-
-Then, start your app (with `ng serve`) and run its Cypress tests in a separate terminal window.
-
-[source,shell]
-----
-npm run cypress:run
-----
-
-=== Don't Store Credentials in Source Control
-
-In this example, I recommended you store your username and password in `cypress.config.ts`. This is convenient, but a bad practice.
-
-You can solve it by using https://docs.cypress.io/guides/guides/environment-variables#Option-2-cypressenvjson[`cypress.env.json`].
-
-Create a `cypress.env.json` file in your project's root folder with your Auth0 credentials in it.
+Next, create a `cypress.env.json` file in your project's root folder with your Auth0 domain and the username and password of a test user.
 
 [source,json]
 ----
@@ -2111,11 +2001,14 @@ Create a `cypress.env.json` file in your project's root folder with your Auth0 c
 }
 ----
 
-Add `*.env.json` to your `.gitignore` file to prevent this file from being checked in.
+Add `*.env.json` to your `.gitignore` file, so your credentials don't end up in source control.
 
-Then, remove the `env` key from `cypress.config.ts`.
+Then, start your app (with `ng serve`) and run its Cypress tests in a separate terminal window.
 
-Now, `npm run cypress:run` should work as before.
+[source,shell]
+----
+npm run cypress:run
+----
 
 === Update GitHub Actions
 
@@ -2124,7 +2017,7 @@ If you're using GitHub Actions to test your project, you'll need to update the C
 [source,yaml]
 ----
 - name: Run integration tests
-  uses: cypress-io/github-action@v5
+  uses: cypress-io/github-action@v7
   with:
     browser: chrome
     start: npm start
@@ -2144,7 +2037,7 @@ It is also useful to upload screenshots of your test failures to GitHub. Add the
 ----
 - name: Upload screenshots on failure
   if: failure()
-  uses: actions/upload-artifact@v3
+  uses: actions/upload-artifact@v7
   with:
     name: cypress-screenshots
     path: cypress/screenshots
