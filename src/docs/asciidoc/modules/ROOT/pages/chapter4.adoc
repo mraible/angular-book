@@ -72,10 +72,10 @@ Start your Spring Boot app by navigating to the `notes-api` directory and runnin
 ./gradlew bootRun
 ----
 
-Your Angular app should already be configured for OIDC authentication from the last chapter. However, if you registered a new SPA app on Auth0, you must modify `auth-routing.module.ts` to use the new client ID.
+Your Angular app should already be configured for OIDC authentication from the last chapter. However, if you registered a new SPA app on Auth0, you must modify `src/app/app.config.ts` to use the new client ID.
 
 [source,typescript]
-.notes/src/app/auth-routing.module.ts
+.notes/src/app/app.config.ts
 ----
 const config = {
   domain: '<your-auth0-domain>',
@@ -122,8 +122,8 @@ There's a https://github.com/patrikerdes/gradle-use-latest-versions-plugin[Gradl
 ----
 plugins {
     ...
-    id("se.patrikerdes.use-latest-versions") version "0.2.18"
-    id("com.github.ben-manes.versions") version "0.46.0"
+    id("se.patrikerdes.use-latest-versions") version "0.2.19"
+    id("com.github.ben-manes.versions") version "0.67.0"
 }
 ----
 
@@ -142,15 +142,14 @@ For the Angular client, you can use npm-check-updates to upgrade npm dependencie
 
 [source,shell]
 ----
-npx npm-check-updates
+npx npm-check-updates@23.1.1
 ----
 
-At the time of this writing, `npx npm-check-updates -u` will upgrade `auth0-angular` from version 2.0.1 to 2.1.0 and TypeScript to version ~5.0.4. Since Angular 15 does not support TypeScript 5, you must downgrade it to version 4.9.5.
+At the time of this writing, npm-check-updates wants to upgrade TypeScript to 7.0, but Angular 22.3 supports TypeScript 6.0 only. Leave TypeScript out when you upgrade the rest:
 
-[source,json]
-.notes/package.json
+[source,shell]
 ----
-"typescript": "~4.9.5"
+npx npm-check-updates@23.1.1 --reject typescript -u
 ----
 
 TIP: You can also use `npm update`, which is https://docs.npmjs.com/cli/v6/commands/npm-update[included in npm since v5].
@@ -169,9 +168,9 @@ Confirm you can still log in at `http://localhost:4200`.
 
 There are a few places where `localhost` is hard-coded:
 
-1. `notes-api/src/main/kotlin/.../DemoApplication.kt` has `\http://localhost:4200`
-2. `notes/src/app/auth-routing.module.ts` has `\http://localhost:8080`
-3. `notes/src/app/note/note.service.ts` has `\http://localhost:8080`
+1. `notes-api/src/main/kotlin/.../SecurityConfiguration.kt` has `\http://localhost:4200`
+2. `notes/src/app/app.config.ts` has `\http://localhost:8080`
+3. `notes/src/app/note/note-service.ts` has `\http://localhost:8080`
 
 You need to change Spring Boot's code so other origins can make CORS requests, too. Angular's code needs updating, so access tokens will be sent to production URLs while API requests are sent to the correct endpoint.
 
@@ -183,12 +182,11 @@ Open the root directory in your favorite IDE and configure it to load `notes-api
 import org.springframework.beans.factory.annotation.Value
 
 @Configuration
-class SecurityConfiguration {
+class SecurityConfiguration(
+    @Value("\${allowed.origins}") private val allowedOrigins: List<String>
+) {
 
     ...
-
-    @Value("#{ @environment['allowed.origins'] ?: {} }")
-    private lateinit var allowedOrigins: List<String>
 
     @Bean
     fun corsConfigurationSource(): CorsConfigurationSource {
@@ -207,7 +205,7 @@ Define the `allowed.origins` property in `application.properties`.
 allowed.origins=http://localhost:4200
 ----
 
-Angular has an https://angular.io/guide/build[environment concept] built-in. To use it, you first need to generate environments for your project.
+Angular has an https://angular.dev/tools/cli/environments[environment concept] built-in. To use it, you first need to generate environments for your project.
 
 [source,shell]
 ----
@@ -216,60 +214,59 @@ ng generate environments
 
 Open `environment.development.ts` and add an `apiUrl` variable for development. This file will be used when running `ng serve`.
 
+// source: notes/src/environments/environment.development.ts
 [source,typescript]
 .notes/src/environments/environment.development.ts
 ----
 export const environment = {
-  production: false,
-  apiUrl: 'http://localhost:8080'
+  apiUrl: 'http://localhost:8080',
 };
 ----
 
 Edit `environment.ts` to point to your production Heroku URL. Be sure to replace `bootiful-angular` with your app's name.
 
 [source,typescript]
-.notes/src/environments/environment.prod.ts
+.notes/src/environments/environment.ts
 ----
 export const environment = {
-  production: true,
-  apiUrl: 'https://bootiful-angular.herokuapp.com'
+  apiUrl: 'https://bootiful-angular.herokuapp.com',
 };
 ----
 
-Update `auth-routing.module.ts` to use `environment.apiUrl`.
+NOTE: Heroku may add a random suffix to your app's hostname. Run `heroku apps:info -a <your-app-name>` and use its *Web URL* here and in the Auth0 and `ALLOWED_ORIGINS` settings that follow.
+
+Update `app.config.ts` to use `environment.apiUrl`.
 
 [source,typescript]
-.notes/src/app/auth-routing.module.ts
+.notes/src/app/app.config.ts
 ----
 import { environment } from '../environments/environment';
 
 const config = {
   ...
   httpInterceptor: {
-    allowedList: [`${environment.apiUrl}/*`]
+    allowedList: [`${environment.apiUrl}/*`],
   },
 };
 ----
 
-Update `notes.service.ts` as well.
+Update `note-service.ts` as well.
 
 [source,typescript]
-.notes/src/app/note/note.service.ts
+.notes/src/app/note/note-service.ts
 ----
 import { environment } from '../../environments/environment';
 ...
 
 export class NoteService {
-  ...
-  api = `${environment.apiUrl}/api/notes`;
-  ...
+  private readonly http = inject(HttpClient);
+  private readonly api = `${environment.apiUrl}/api/notes`;
 
-  find(filter: NoteFilter): Observable<Note[]> {
+  find(filter: NoteFilter): Observable<Page<Note>> {
     ...
-
-    const userNotes = `${environment.apiUrl}/user/notes`;
-    ...
+    return this.http.get<Page<Note>>(`${environment.apiUrl}/user/notes`, { params });
   }
+  ...
 }
 ----
 
@@ -307,12 +304,22 @@ tasks.processResources {
 
 Rename `application.properties` to `application-dev.properties`, which keeps your Auth0 settings, and add a URL for H2 so it persists to disk, which retains data through restarts.
 
+// source: notes-api/src/main/resources/application-dev.properties
 [source,properties]
 .notes-api/src/main/resources/application-dev.properties
 ----
+spring.application.name=notes-api
+spring.data.rest.base-path=/api
 allowed.origins=http://localhost:4200
 spring.datasource.url=jdbc:h2:file:./build/h2db/notes;DB_CLOSE_DELAY=-1
 spring.jpa.hibernate.ddl-auto=update
+spring.security.oauth2.client.registration.auth0.client-id=${AUTH0_CLIENT_ID}
+spring.security.oauth2.client.registration.auth0.client-secret=${AUTH0_CLIENT_SECRET}
+spring.security.oauth2.client.registration.auth0.scope=openid,profile,email
+spring.security.oauth2.client.provider.auth0.issuer-uri=${AUTH0_ISSUER}
+spring.security.oauth2.resourceserver.jwt.issuer-uri=${AUTH0_ISSUER}
+spring.security.oauth2.resourceserver.jwt.audiences=${AUTH0_AUDIENCE}
+spring.config.import=optional:file:.env[.properties]
 ----
 
 Create a `notes-api/src/main/docker/postgresql.yml` so you can test your `prod` profile settings.
@@ -322,7 +329,7 @@ Create a `notes-api/src/main/docker/postgresql.yml` so you can test your `prod` 
 version: '3.8'
 services:
   notes-postgresql:
-    image: postgres:15.2
+    image: postgres:18.6
     environment:
       - POSTGRES_USER=notes
       - POSTGRES_PASSWORD=@-xYcoZn2
@@ -334,11 +341,12 @@ services:
 
 Create an `application-prod.properties` file in the same directory as `application-dev.properties`. It has the same Auth0 settings, which read the `AUTH0_*` values from `.env` on your machine and from environment variables when you deploy to Heroku. You'll override the database properties with environment variables there too.
 
+// source: notes-api/src/main/resources/application-prod.properties
 [source,properties]
 .notes-api/src/main/resources/application-prod.properties
 ----
+server.port=${PORT:8080}
 allowed.origins=http://localhost:4200
-spring.jpa.database-platform=org.hibernate.dialect.PostgreSQLDialect
 spring.jpa.hibernate.ddl-auto=update
 spring.datasource.url=jdbc:postgresql://localhost:5432/notes
 spring.datasource.username=notes
@@ -551,7 +559,7 @@ image::angular-deployment/heroku-hello.png[Hello, Matt Raible, 800, scaledwidth=
 
 == Deploy Angular to Heroku with Secure Headers
 
-An Angular app is composed of JavaScript, CSS, and HTML when built for production. It's extremely portable because it's just a set of static files. If you run `ng build`, the production-ready files will be created in `dist/<app-name>`. In this section, you'll learn how to use your `package.json` scripts to hook into Heroku's lifecycle and deploy them with a simple `git push`.
+An Angular app is composed of JavaScript, CSS, and HTML when built for production. It's extremely portable because it's just a set of static files. If you run `ng build`, the production-ready files will be created in `dist/<app-name>/browser`. In this section, you'll learn how to use your `package.json` scripts to hook into Heroku's lifecycle and deploy them with a simple `git push`.
 
 You'll need to create another app on Heroku for the Angular front end.
 
@@ -574,7 +582,7 @@ Change `notes/package.json` to have a different `start` script.
 
 [source,json]
 ----
-"start": "npx http-server-spa dist/notes index.html $PORT",
+"start": "npx http-server-spa@1.3.0 dist/notes/browser index.html $PORT",
 ----
 
 Add a `heroku-postbuild` script to your `package.json`:
@@ -638,6 +646,19 @@ You've deployed your app to Heroku, but there are still a couple of security iss
 
 The second issue is that you'll score an **F** when you test it using securityheaders.com. Heroku has a https://blog.heroku.com/using-http-headers-to-secure-your-site[blog post on using HTTP headers to secure your site] that will help you improve your score.
 
+Angular's production build inlines critical CSS and loads the rest with an inline `onload` handler, which a Content Security Policy only allows with `script-src 'unsafe-inline'`. Turn that off in the `production` configuration of `notes/angular.json`, so your policy can block inline scripts.
+
+[source,json]
+.notes/angular.json
+----
+"outputHashing": "all",
+"optimization": {
+  "styles": {
+    "inlineCritical": false
+  }
+}
+----
+
 Create a `notes/config/nginx.conf.erb` file with the configuration for secure headers and redirect all HTTP requests to HTTPS.
 
 [source,ruby]
@@ -677,19 +698,18 @@ http {
 		keepalive_timeout 5;
 		client_max_body_size <%= ENV['NGINX_CLIENT_MAX_BODY_SIZE'] || 1 %>M;
 
-		root dist/notes;
+		root dist/notes/browser;
 		index index.html;
 
 		location / {
 			try_files $uri /index.html;
 		}
 
-		add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com";
-		add_header Referrer-Policy "no-referrer, strict-origin-when-cross-origin";
+		add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com";
+		add_header Referrer-Policy "strict-origin-when-cross-origin";
 		add_header Strict-Transport-Security "max-age=63072000; includeSubDomains";
 		add_header X-Content-Type-Options nosniff;
 		add_header X-Frame-Options DENY;
-		add_header X-XSS-Protection "1; mode=block";
 		add_header Permissions-Policy "geolocation=(self), microphone=(), accelerometer=(), camera=()";
 	}
 }
@@ -707,16 +727,17 @@ web: bin/start-nginx-solo
 
 The NGINX buildback is made for SPA applications, so you can revert the `scripts` section of your `package.json` back to what you had previously.
 
+// source: notes/package.json /^  "scripts": \{$/../^  \},$/
 [source,json]
 .notes/package.json
 ----
-"scripts": {
-  "ng": "ng",
-  "start": "ng serve",
-  "build": "ng build",
-  "watch": "ng build --watch --configuration development",
-  "test": "ng test"
-},
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test"
+  },
 ----
 
 Commit your changes to Git, add the Node.js + NGINX buildpack, and redeploy your Angular app.
@@ -735,36 +756,11 @@ Now you'll have a security report you can be proud of!
 .Security Report Summary with an A
 image::angular-deployment/heroku-headers.png[Security Report Summary with an A, 800, scaledwidth="100%", align=center]
 
-== Use `ng deploy` with Firebase, Netlify, and AWS
+== Deploy Angular to Firebase, Netlify, and AWS
 
-In Angular CLI v8.3.0, an `ng deploy` command was introduced to automate deploying to many different cloud providers. I thought it would be fun to try a few of these out and see if it's possible to optimize the headers to get the same **A** rating that you were able to get with Heroku.
+Angular CLI has an `ng deploy` command that runs a deployment builder from a third-party package. Several of these builders haven't kept up with Angular releases: at the time of this writing, `@angular/fire` doesn't install on Angular 22, and the Netlify and AWS S3 builders haven't had a release since 2022 and 2023. Each provider's own CLI works with any Angular version, so you'll use those instead. I thought it would be fun to try a few of them and see if it's possible to optimize the headers to get the same **A** rating that you were able to get with Heroku.
 
-Below are the https://angular.io/guide/deployment[current providers and packages] supported by this command.
-
-|===
-|Hosting provider | Package
-
-|AWS S3
-|https://www.npmjs.com/package/@jefiozie/ngx-aws-deploy[`@jefiozie/ngx-aws-deploy`]
-
-|Firebase
-|https://npmjs.org/package/@angular/fire[`@angular/fire`]
-
-|GitHub pages
-|https://npmjs.org/package/angular-cli-ghpages[`angular-cli-ghpages`]
-
-|Netlify
-|https://www.npmjs.com/package/@netlify-builder/deploy[`@netlify-builder/deploy`]
-
-|NPM
-|https://npmjs.org/package/ngx-deploy-npm[`ngx-deploy-npm`]
-
-|Vercel
-|https://github.com/vercel/vercel/tree/main/examples/angular[`vercel init angular`]
-
-|===
-
-In the following section, I'll show you how to deploy to a few that piqued my interest (Firebase, Netlify, and AWS S3).
+In the following sections, I'll show you how to deploy to a few that piqued my interest (Firebase, Netlify, and AWS S3).
 
 === Angular Deployment to Firebase
 
@@ -788,53 +784,24 @@ Install the Firebase CLI and authenticate from your terminal:
 
 [source,shell]
 ----
-npm install -g firebase-tools
-firebase login --reauth
+npm install -g firebase-tools@15.38.0
+firebase login
 ----
 
-Run `ng add @angular/fire` in the `notes` directory, and your new project should appear in the list. When prompted for features to set up, select **ng deploy -- hosting**.
+Build your app, then set up Firebase Hosting in the `notes` directory.
 
 [source,shell]
 ----
-ifndef::backend-pdf[]
-ℹ Using package manager: npm
-✔ Found compatible package version: @angular/fire@7.5.0.
-✔ Package information loaded.
-
-The package @angular/fire@7.5.0 will be installed and executed.
-Would you like to proceed? Yes
-✔ Packages successfully installed.
-UPDATE package.json (1311 bytes)
-✔ Packages installed successfully.
-? What features would you like to setup? ng deploy -- hosting
-Using firebase-tools version 11.25.3
-? Which Firebase account would you like to use? mraible@gmail.com
-✔ Preparing the list of your Firebase projects
-endif::[]
-ifdef::backend-pdf[]
-Using package manager: npm
-- Found compatible package version: @angular/fire@7.5.0.
-- Package information loaded.
-
-The package @angular/fire@7.5.0 will be installed and executed.
-Would you like to proceed? Yes
-- Packages successfully installed.
-UPDATE package.json (1311 bytes)
-- Packages installed successfully.
-? What features would you like to setup? ng deploy -- hosting
-Using firebase-tools version 11.25.3
-? Which Firebase account would you like to use? mraible@gmail.com
-- Preparing the list of your Firebase projects
-endif::[]
-? Please select a project: notes
-? Please select a hosting site: https://notes-ed93c.web.app
-CREATE .firebaserc (179 bytes)
-UPDATE .gitignore (602 bytes)
-UPDATE angular.json (3279 bytes)
-UPDATE firebase.json (783 bytes)
+ng build
+firebase init hosting
 ----
 
-Now you can run `ng deploy` and everything should work.
+Select the project you created. When prompted, use `dist/notes/browser` as the public directory, configure it as a single-page app, skip GitHub deploys, and don't overwrite `index.html`. This creates `.firebaserc` and `firebase.json`. Then deploy:
+
+[source,shell]
+----
+firebase deploy
+----
 
 You must add the project's URL as an allowed origin in your Spring Boot app on Heroku. Copy the printed `Hosting URL` value and run the following command:
 
@@ -860,59 +827,43 @@ Open your Firebase URL in your browser, log in, and you should be able to see th
 
 === Strong Security Headers on Firebase
 
-If you test your new Firebase site on securityheaders.com, you'll score a **D**. Luckily, you can https://firebase.google.com/docs/hosting/full-config#headers[configure headers] in your `firebase.json` file. Edit this file and modify the `headers` key like the following:
+If you test your new Firebase site on securityheaders.com, you'll score a **D**. Luckily, you can https://firebase.google.com/docs/hosting/full-config#headers[configure headers] in your `firebase.json` file. Edit this file and add a `headers` key like the following:
 
 [source,json]
+.notes/firebase.json
 ----
-"headers": [
-  {
-    "source": "/**",
-    "headers": [
+{
+  "hosting": {
+    "public": "dist/notes/browser",
+    "ignore": ["firebase.json", "**/.*", "**/node_modules/**"],
+    "rewrites": [
       {
-        "key": "Cache-Control",
-        "value": "public,max-age=31536000,immutable"
-      },
-      {
-        "key": "Content-Security-Policy",
-        "value": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com"
-      },
-      {
-        "key": "Referrer-Policy",
-        "value": "no-referrer, strict-origin-when-cross-origin"
-      },
-      {
-        "key": "X-Content-Type-Options",
-        "value": "nosniff"
-      },
-      {
-        "key": "X-Frame-Options",
-        "value": "DENY"
-      },
-      {
-        "key": "X-XSS-Protection",
-        "value": "1; mode=block"
-      },
-      {
-        "key": "Permissions-Policy",
-        "value": "geolocation=(self), microphone=(), accelerometer=(), camera=()"
+        "source": "**",
+        "destination": "/index.html"
       }
-    ]
-  },
-  {
-    "source": "/@(ngsw-worker.js|ngsw.json)",
+    ],
     "headers": [
       {
-        "key": "Cache-Control",
-        "value": "no-cache"
+        "source": "**",
+        "headers": [
+          {
+            "key": "Content-Security-Policy",
+            "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com"
+          },
+          { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+          { "key": "X-Content-Type-Options", "value": "nosniff" },
+          { "key": "X-Frame-Options", "value": "DENY" },
+          { "key": "Permissions-Policy", "value": "geolocation=(self), microphone=(), accelerometer=(), camera=()" }
+        ]
       }
     ]
   }
-],
+}
 ----
 
 NOTE: You don't need to include a `Strict-Transport-Security` header because Firebase includes it by default.
 
-Run `ng deploy` and you should get an **A** now!
+Run `ng build` and `firebase deploy`, and you should get an **A** now!
 
 .Firebase app score from securityheaders.com
 image::angular-deployment/firebase-headers.png[Firebase app score from securityheaders.com, 800, scaledwidth="100%", align=center]
@@ -937,21 +888,37 @@ git checkout main
 git checkout -b netlify
 ----
 
-Before running the command to add Netlify support, you must https://app.netlify.com/signup[create a Netlify account]. Once you're signed in, create a new site by selecting **Add new site** > **Deploy Manually**. Netlify makes it easy to connect a site via Git, but since I want to demonstrate `ng deploy`, you'll need to create a temporary directory with an `index.html` file in it. I put "`Hello, World`" in the HTML file, then dragged the directory into my browser window.
-
-.Netlify create site
-image::angular-deployment/netlify-create-site.png[Netlify create site, 800, scaledwidth="100%", align=center]
-
-Click on your new site > **Site Settings** to copy your **Site ID** to a text editor. You'll also need a personal access token. To create one, click on your avatar in the top right > **User settings** > **Applications** and click **New access token**. Copy the generated token to your text editor.
-
-Run the command below to add Netlify deployment support.
+Before you deploy, https://app.netlify.com/signup[create a Netlify account]. Then install Netlify's CLI and log in.
 
 [source,shell]
 ----
-ng add @netlify-builder/deploy
+npm install -g netlify-cli@27.22.0
+netlify login
 ----
 
-Copy and paste your API ID and personal access token when prompted, then run `ng deploy` to deploy your site.
+Netlify needs to know where your built app is. It also needs to know your app is a SPA that manages its own routes, so it serves `index.html` for every path. Otherwise, Auth0's redirect back to `/home` gets a `Page Not Found` error. Create a `notes/netlify.toml` file for both.
+
+[source,toml]
+.notes/netlify.toml
+----
+[build]
+  publish = "dist/notes/browser"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+----
+
+TIP: You can learn more about https://docs.netlify.com/routing/redirects/rewrites-proxies/#history-pushstate-and-single-page-apps[configuring Netlify for SPAs in their documentation].
+
+Build your app and deploy it. The first time, the CLI asks whether to link an existing project or create a new one. Create one, and it prints your app's URL when the deploy finishes.
+
+[source,shell]
+----
+ng build
+netlify deploy --prod
+----
 
 Update your Spring Boot app on Heroku to allow your Netlify app URL:
 
@@ -967,62 +934,28 @@ Make sure to append the URL to your existing ones, separating them with a comma.
 ALLOWED_ORIGINS='...,https://dapper-baklava-050b77.netlify.app'
 ----
 
-You'll also need to update your Auth0 Angular app to allow the URL as a callback, login, and web origin.
-
-If you try to log in, you'll get a `Page Not Found` error stemming from Auth0 trying to redirect back to your app. This happens because Netlify doesn't know your app is a SPA that manages its routes. To fix this, create a `_redirects` file in the `notes/src` directory with the following contents:
-
-[source,shell]
-----
-/*    /index.html   200
-----
-
-TIP: You can learn more about https://docs.netlify.com/routing/redirects/rewrites-proxies/#history-pushstate-and-single-page-apps[configuring Netlify for SPAs in their documentation].
-
-Then, modify `angular.json` to include this file in its assets.
-
-[source,json]
-----
-"assets": [
-  "src/_redirects",
-  "src/favicon.ico",
-  "src/assets"
-],
-----
-
-Run `ng deploy` again, and you should be able to log in successfully.
+You'll also need to update your Auth0 Angular app to allow the URL as a callback, login, and web origin. Then you should be able to log in successfully.
 
 === Better Security Headers on Netlify
 
-If you test your new Netlify site on securityheaders.com, you'll score a **D**. To improve your score, Netlify allows you to add https://docs.netlify.com/routing/headers/[custom headers].
+If you test your new Netlify site on securityheaders.com, you'll score a **D**. To improve your score, Netlify allows you to add https://docs.netlify.com/routing/headers/[custom headers]. Add the following to `netlify.toml`. The `for = "/*"` line applies the headers to all paths.
 
-Create a `src/_headers` file with the following contents. Note that the first line in this file indicates "`all paths under `/``".
-
-[source,text]
+[source,toml]
+.notes/netlify.toml
 ----
-/*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com
-  Referrer-Policy: no-referrer, strict-origin-when-cross-origin
-  X-Content-Type-Options: nosniff
-  X-Frame-Options: DENY
-  X-XSS-Protection: 1; mode=block
-  Permissions-Policy: geolocation=(self), microphone=(), accelerometer=(), camera=()
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Permissions-Policy = "geolocation=(self), microphone=(), accelerometer=(), camera=()"
 ----
 
 NOTE: You don't need to include a `Strict-Transport-Security` header because Netlify includes one by default.
 
-Modify `angular.json` to include this file in its assets.
-
-[source,json]
-----
-"assets": [
-  "src/_headers",
-  "src/_redirects",
-  "src/favicon.ico",
-  "src/assets"
-],
-----
-
-Run `ng deploy` and you should get an **A** now!
+Run `ng build` and `netlify deploy --prod`, and you should get an **A** now!
 
 .Netlify score from securityheaders.com
 image::angular-deployment/netlify-headers.png[Netlify score from securityheaders.com, 800, scaledwidth="100%", align=center]
@@ -1032,27 +965,8 @@ Commit your changes to the `netlify` branch.
 [source,shell]
 ----
 git add .
-git commit -am "Add Netlify deployment"
+git commit -m "Add Netlify deployment"
 ----
-
-[WARNING]
-====
-The Netlify schematic writes your access token to `angular.json`, which is a security risk (if you push these changes to your source control system).
-
-[source,json]
-----
-"deploy": {
-  "builder": "@netlify-builder/deploy:deploy",
-  "options": {
-    "outputPath": "dist/notes",
-    "netlifyToken": "04b966f772XXX...",
-    "siteId": "1dda959c-XXXX..."
-  }
-}
-----
-
-I was notified of this issue by https://gitguardian.com/[GitGuardian], which I use to monitor my repos. If you check in this change, make sure to delete the access token on Netlify.
-====
 
 === Angular Deployment to AWS S3
 
@@ -1066,7 +980,7 @@ git checkout main
 git checkout -b aws
 ----
 
-Before running the command to add S3 deployment support, you'll need a few things:
+Before you deploy to S3, you'll need a few things:
 
 * An S3 Bucket
 * An AWS Region Name
@@ -1079,21 +993,19 @@ To create the secret access key, go to your https://console.aws.amazon.com/iam/h
 
 TIP: If you have trouble creating a secret access key, see https://aws.amazon.com/blogs/security/how-to-find-update-access-keys-password-mfa-aws-management-console/[this blog post].
 
-Add the `@jefiozie/ngx-aws-deploy` package to deploy to S3:
+Install the https://aws.amazon.com/cli/[AWS CLI] and configure it with your access key, secret, and region.
 
 [source,shell]
 ----
-ng add @jefiozie/ngx-aws-deploy
+aws configure
 ----
 
-You won't be prompted for your AWS settings because the authors have realized it's not a good idea to add secrets to `angular.json`.
-
-Run `ng deploy` with your AWS setting to deploy your Angular app to your AWS S3 bucket.
+Build your Angular app and copy it to your S3 bucket.
 
 [source,shell]
 ----
-NG_DEPLOY_AWS_ACCESS_KEY_ID=<KEY_ID> NG_DEPLOY_AWS_SECRET_ACCESS_KEY=<KEY> \
-  NG_DEPLOY_AWS_BUCKET=<BUCKET_NAME> NG_DEPLOY_AWS_REGION=<REGION> ng deploy
+ng build
+aws s3 sync dist/notes/browser s3://<your-bucket-name> --delete
 ----
 
 Next, you need to https://docs.aws.amazon.com/AmazonS3/latest/user-guide/static-website-hosting.html[configure S3 for static website hosting]. Go to your bucket > **Properties** > **Static website hosting** > **Edit**.
@@ -1135,9 +1047,8 @@ In the **Security headers** section, enable each header and set the values to th
 
 * Strict-Transport-Security: use default max-age and select `includeSubdomains`
 * X-Frame-Options: `DENY`
-* X-XSS-Protection: `Enabled` and select `block`
 * Referrer-Policy: `strict-origin-when-cross-origin`
-* Content-Security-Policy: `default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com`
+* Content-Security-Policy: `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'none'; connect-src 'self' https://*.auth0.com https://*.herokuapp.com; frame-src 'self' https://*.auth0.com`
 
 Add a Custom header for `Permissions-Policy`:
 
