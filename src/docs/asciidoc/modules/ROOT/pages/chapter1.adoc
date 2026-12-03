@@ -1883,61 +1883,127 @@ const list = cy.get('app-search mat-list mat-list-item');
 
 To add authentication with OpenID Connect, you'll first need a https://auth0.com/signup[free Auth0 account]. Install the https://github.com/auth0/auth0-cli#installation[Auth0 CLI] and run `auth0 login` to register your account. Then, run `auth0 apps create`. Specify a name and description of your choosing. Choose **Single Page Web Application** and use `\http://localhost:4200/home` for the Callback URL. Specify `\http://localhost:4200` for the rest of the URLs.
 
-=== Add OIDC Authentication with OktaDev Schematics
+=== Add OIDC Authentication with Auth0's Angular SDK
 
-Use https://github.com/oktadev/schematics[OktaDev Schematics] to add OAuth 2.0 and OpenID Connect (OIDC) support.
+Install the https://github.com/auth0/auth0-angular[Auth0 Angular SDK] and generate a home page for the login and logout buttons.
 
+[source,shell]
 ----
-ng add @oktadev/schematics --auth0
+npm i -E @auth0/auth0-angular@2.15.0
+ng g @schematics/angular:component home
 ----
 
-You'll be prompted for an issuer and client ID. You should have these from the OIDC app you just created.
+NOTE: The `@schematics/angular:` prefix is necessary because adding Cypress made its `component` schematic the default, and it doesn't work with standalone components.
 
-This process will perform the following steps:
-
-1. Install the https://github.com/auth0/auth0-angular[Auth0 Angular SDK].
-2. Add `src/app/auth-routing.module.ts` with your OIDC configuration and initialization logic.
-3. Configure an `AuthHttpInterceptor` that adds an `Authorization` header with an access token to outbound requests.
-4. Create a `HomeComponent` and configure it with authentication logic.
-5. Update unit tests for `AppComponent` and `HomeComponent` to mock Auth0.
-
-In addition to these changes, remove the default route from `app-routing.ts` and add a route guard to the `/search` and `/edit` routes.
+Add the SDK to your app's providers, using the domain and client ID from the OIDC app you just created.
 
 [source,typescript]
-.src/app/app-routing.ts
+.src/app/app.config.ts
 ----
-import { AuthGuard } from '@auth0/auth0-angular';
+import { provideAuth0 } from '@auth0/auth0-angular';
+...
 
-const routes: Routes = [
-  { path: 'search', component: SearchComponent, canActivate: [AuthGuard] },
-  { path: 'edit/:id', component: EditComponent, canActivate: [AuthGuard] }
-];
+export const appConfig: ApplicationConfig = {
+  providers: [
+    ...
+    provideAuth0({
+      domain: '<your-auth0-domain>',
+      clientId: '<your-client-id>',
+      authorizationParams: {
+        redirect_uri: window.location.origin + '/home',
+      },
+      useRefreshTokens: true,
+      cacheLocation: 'localstorage',
+    }),
+  ],
+};
 ----
 
-This is necessary because the `HomeComponent` has a default route configured in `src/app/auth-routing.ts`. The `AuthGuard` makes authentication required.
+The last two properties keep you signed in when you refresh the page.
+
+Make the home page the default route, and add `authGuardFn` to the `/search` and `/edit` routes to require authentication.
 
 [source,typescript]
+.src/app/app.routes.ts
 ----
-const routes: Routes = [
+import { Routes } from '@angular/router';
+import { authGuardFn } from '@auth0/auth0-angular';
+import { Edit } from './edit/edit';
+import { Home } from './home/home';
+import { Search } from './search/search';
+
+export const routes: Routes = [
   { path: '', redirectTo: '/home', pathMatch: 'full' },
   {
     path: 'home',
-    component: HomeComponent
-  }
+    component: Home,
+  },
+  { path: 'search', component: Search, canActivate: [authGuardFn] },
+  { path: 'edit/:id', component: Edit, canActivate: [authGuardFn] },
 ];
 ----
 
-You'll also need to update the `app.component.spec.ts` file's last test to look for the correct welcome message.
+Inject the SDK's `AuthService` in `Home` and add methods to log in and out.
 
 [source,typescript]
+.src/app/home/home.ts
 ----
-it('should render title', () => {
-  const fixture = TestBed.createComponent(AppComponent);
-  fixture.detectChanges();
-  const compiled = fixture.nativeElement as HTMLElement;
-  expect(compiled.querySelector('h1')?.textContent)
-    .toContain('Welcome to ng-demo!');
-});
+import { Component, inject } from '@angular/core';
+import { AsyncPipe, DOCUMENT } from '@angular/common';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+import { AuthService } from '@auth0/auth0-angular';
+
+@Component({
+  selector: 'app-home',
+  imports: [AsyncPipe, RouterLink, RouterLinkActive],
+  templateUrl: './home.html',
+  styleUrl: './home.css',
+})
+export class Home {
+  protected readonly auth = inject(AuthService);
+  private readonly doc = inject(DOCUMENT);
+
+  login(): void {
+    this.auth.loginWithRedirect();
+  }
+
+  logout(): void {
+    this.auth.logout({ logoutParams: { returnTo: this.doc.location.origin } });
+  }
+}
+----
+
+Use the `isAuthenticated$` and `user$` observables in its template to show a login button, or a welcome message with a link to search.
+
+[source,html]
+.src/app/home/home.html
+----
+<div>
+  @if ((auth.isAuthenticated$ | async) === false) {
+    <button (click)="login()" id="login">Login</button>
+  } @else {
+    @if (auth.user$ | async; as user) {
+      <h2>Welcome, {{ user.name }}!</h2>
+      <p><a routerLink="/search" routerLinkActive="active">Search</a></p>
+    }
+    <button (click)="logout()" id="logout">Logout</button>
+  }
+</div>
+----
+
+The generated test needs a stand-in for `AuthService`, so add a provider to it.
+
+[source,typescript]
+.src/app/home/home.spec.ts
+----
+import { AuthService } from '@auth0/auth0-angular';
+import { of } from 'rxjs';
+...
+
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [{ provide: AuthService, useValue: { isAuthenticated$: of(false) } }],
+    }).compileComponents();
 ----
 
 After making these changes, you should be able to run `ng serve` and see a login button at `http://localhost:4200/home`.
@@ -1950,28 +2016,7 @@ Click the *Login* button and sign in with one of the users that are configured i
 .Auth0 login form
 image::ng-demo/auth0-login-form.png[Auth0 login form, 800, scaledwidth="100%", align=center]
 
-==== Display Authenticated User's Name
-
-To display the authenticated user's name, you can use the `user$` observable on the `AuthService` instance.
-
-Modify `home.component.html` to display a welcome message to the user and provide them with a link to search.
-
-[source,html]
-.src/app/home/home.component.html
-----
-<ng-container *ngIf="(auth.isAuthenticated$ | async) === false; else signout">
-  <button (click)="login()" id="login">Login</button>
-</ng-container>
-<ng-template #signout>
-  <div *ngIf="auth.user$ | async as user">
-    <h2>Welcome, {{user?.name}}!</h2>
-    <p><a routerLink="/search" routerLinkActive="active">Search</a></p>
-  </div>
-  <button (click)="logout()" id="logout">Logout</button>
-</ng-template>
-----
-
-Refresh your app, and you should see your name with a link to *Search*.
+You should see your name with a link to *Search*.
 
 .View after login
 image::ng-demo/auth0-post-login.png[View after login, 800, scaledwidth="100%", align=center]
