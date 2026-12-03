@@ -96,8 +96,8 @@ auth0 apps create \
   --logout-urls http://localhost:8080 \
   --reveal-secrets
 
-# Copy the results of this command into notes-api/.auth0.env or
-# copy .auth0.env from the angular-spring-boot project and
+# Copy the results of this command into notes-api/.env or
+# copy .env from the angular-spring-boot project and
 # update the client ID and secret.
 ----
 
@@ -109,7 +109,6 @@ Restart each app:
 npm start
 
 # in the notes-api directory
-source .auth0.env
 ./gradlew bootRun
 ----
 ****
