@@ -353,7 +353,7 @@ export class AuthService {
   }
 
   login(): void { // <.>
-    location.href = `${location.origin}${this.location.prepareExternalUrl('oauth2/authorization/okta')}`;
+    location.href = `${location.origin}${this.location.prepareExternalUrl('oauth2/authorization/auth0')}`;
   }
 
   logout(): void { // <.>
@@ -555,11 +555,11 @@ Add this file as a `proxyConfig` option in `angular.json`.
 },
 ----
 
-Remove Auth0's Angular SDK and OktaDev Schematics:
+Remove Auth0's Angular SDK:
 
 [source,shell]
 ----
-npm uninstall @auth0/auth0-angular @oktadev/schematics
+npm uninstall @auth0/auth0-angular
 ----
 
 At this point, your Angular app doesn't contain any Auth0-specific code for authentication. Instead, it relies on your Spring Boot app to provide that.
@@ -568,7 +568,7 @@ In the Spring Boot app, you must adjust how the email is retrieved from the user
 
 [source,properties]
 ----
-spring.security.oauth2.client.provider.okta.user-name-attribute=preferred_username
+spring.security.oauth2.client.provider.auth0.user-name-attribute=email
 ----
 
 Then in `DemoApplication.kt`, change the `AddUserToNote` class to use the `SecurityContextHolder` to get the email.
@@ -604,10 +604,10 @@ class UserController(val repository: NotesRepository) {
 
 To log in from your Angular app, you'll need to modify the Spring Boot app on Auth0 to allow callback and logout URLs from the Angular app. Run `auth0 apps open`, select your Spring Boot app, and it'll open in the Auth0 dashboard. Then, add the following URLs:
 
-- Callback: `http://localhost:4200/login/oauth2/code/okta`
+- Callback: `http://localhost:4200/login/oauth2/code/auth0`
 - Logout: `http://localhost:4200`
 
-Now you can run `ng serve` in your Angular app and `source .okta.env && ./gradlew bootRun` in your Spring Boot app and log in as you did before. You will not be able to log out since you haven't added the `/api/logout` endpoint to do so. You also won't be able to add notes because (cross-site request forgery) CSRF needs to be configured. You'll do that in the next section.
+Now you can run `ng serve` in your Angular app and `./gradlew bootRun` in your Spring Boot app and log in as you did before. You will not be able to log out since you haven't added the `/api/logout` endpoint to do so. You also won't be able to add notes because (cross-site request forgery) CSRF needs to be configured. You'll do that in the next section.
 
 === Configure Spring Boot for CSRF
 
@@ -645,7 +645,7 @@ Create a `CookieCsrfFilter.kt` file in the same package to add the CSRF token to
 
 [source,kotlin]
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import jakarta.servlet.FilterChain
 import jakarta.servlet.ServletException
@@ -687,9 +687,9 @@ To begin, delete `src/main/kotlin/.../notes/HomeController.kt`. You'll no longer
 Next, create a `SpaWebFilter.kt` that routes all requests to `index.html`.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/com/okta/developer/notes/SpaWebFilter.kt
+.notes-api/src/main/kotlin/com/example/notes/SpaWebFilter.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import jakarta.servlet.FilterChain
 import jakarta.servlet.ServletException
@@ -730,7 +730,7 @@ Modify `SecurityConfiguration.kt` to allow anonymous access to static web files,
 [source,kotlin]
 .notes-api/src/main/kotlin/.../notes/SecurityConfiguration.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.context.annotation.Bean
@@ -816,7 +816,7 @@ Previously, Angular handled logout. Add a `LogoutController` that will handle ex
 [source,kotlin]
 .notes-api/src/main/kotlin/.../notes/LogoutController.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
@@ -830,7 +830,7 @@ import org.springframework.web.bind.annotation.RestController
 class LogoutController(clientRegistrationRepository: ClientRegistrationRepository) {
 
     val registration: ClientRegistration =
-        clientRegistrationRepository.findByRegistrationId("okta")
+        clientRegistrationRepository.findByRegistrationId("auth0")
 
     @PostMapping("/api/logout")
     fun logout(request: HttpServletRequest): ResponseEntity<*> {
@@ -919,7 +919,6 @@ Now you should be able to combine both apps when running `./gradlew bootJar -Ppr
 [source,shell]
 ----
 docker-compose -f src/main/docker/postgresql.yml up -d
-source .okta.env
 java -jar build/libs/*.jar
 ----
 
@@ -985,25 +984,15 @@ In theory, you should be able to run the following command to run your app.
 docker run --publish=8080:8080 <your-username>/bootiful-angular
 ----
 
-However, Spring Boot won't start because you haven't configured the Okta environment variables. You could pass them in on the command line, but specifying them in a file is easier.
+However, Spring Boot won't start because you haven't configured the Auth0 environment variables. You could pass them in on the command line, but specifying them in a file is easier.
 
 You can https://docs.docker.com/compose/compose-file/#env_file[use Docker Compose and its `env_file` option] to specify environment variables.
 
-Copy `notes-api/.okta.env` to `src/main/docker/.env`.
+Docker Compose reads the same format as your `.env` file, so copy it next to `app.yml`.
 
 [source,shell]
 ----
-cp .okta.env src/main/docker/.env
-----
-
-Remove `export` at the beginning of each line. It should resemble something like the following after this change:
-
-[source,shell]
-----
-export OKTA_OAUTH2_ISSUER=https://dev-1337.us.auth0.com/
-export OKTA_OAUTH2_CLIENT_ID=eEhk09l...
-export OKTA_OAUTH2_CLIENT_SECRET=YIEnmp8c...
-export OKTA_OAUTH2_AUDIENCE=https://dev-1337.us.auth0.com/api/v2/
+cp .env src/main/docker/.env
 ----
 
 Create a `src/main/docker/app.yml` file that configures your app to set environment variables and leverages your existing PostgreSQL container. Make sure to replace the `<your-username>` placeholder and make the image match what's in your `build.gradle.kts` file.
@@ -1016,10 +1005,10 @@ services:
     image: <your-username>/bootiful-angular
     environment:
       - SPRING_DATASOURCE_URL=jdbc:postgresql://notes-postgresql:5432/notes
-      - OKTA_OAUTH2_ISSUER=${OKTA_OAUTH2_ISSUER}
-      - OKTA_OAUTH2_CLIENT_ID=${OKTA_OAUTH2_CLIENT_ID}
-      - OKTA_OAUTH2_CLIENT_SECRET=${OKTA_OAUTH2_CLIENT_SECRET}
-      - OKTA_OAUTH2_AUDIENCE=${OKTA_OAUTH2_AUDIENCE}
+      - AUTH0_ISSUER=${AUTH0_ISSUER}
+      - AUTH0_CLIENT_ID=${AUTH0_CLIENT_ID}
+      - AUTH0_CLIENT_SECRET=${AUTH0_CLIENT_SECRET}
+      - AUTH0_AUDIENCE=${AUTH0_AUDIENCE}
     ports:
       - 8080:8080
     depends_on:
@@ -1093,12 +1082,12 @@ Add environment variables for Auth0 to your app.
 
 [source,shell]
 ----
-source .okta.env
+source .env
 heroku config:set --remote jib \
-  OKTA_OAUTH2_ISSUER=$OKTA_OAUTH2_ISSUER \
-  OKTA_OAUTH2_CLIENT_ID=$OKTA_OAUTH2_CLIENT_ID \
-  OKTA_OAUTH2_CLIENT_SECRET=$OKTA_OAUTH2_CLIENT_SECRET \
-  OKTA_OAUTH2_AUDIENCE=$OKTA_OAUTH2_AUDIENCE
+  AUTH0_ISSUER=$AUTH0_ISSUER \
+  AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID \
+  AUTH0_CLIENT_SECRET=$AUTH0_CLIENT_SECRET \
+  AUTH0_AUDIENCE=$AUTH0_AUDIENCE
 ----
 
 To see your database and Auth0 environment variables, run the following:
@@ -1142,7 +1131,7 @@ heroku config:set SPRING_JPA_HIBERNATE_DDL_AUTO=validate --remote jib
 
 You'll need to add this app's URL to Auth0 as an allowed callback URL. Run `auth0 apps open` or log in to your Auth0 management dashboard and open the Spring Boot app. Add the following URLs:
 
-- Callback: `\https://<heroku-app>.herokuapp.com/login/oauth2/code/okta`
+- Callback: `\https://<heroku-app>.herokuapp.com/login/oauth2/code/auth0`
 - Logout: `\https://<heroku-app>.herokuapp.com`
 
 Now, you should be able to open your app, click the **Login** button, and authenticate!
@@ -1327,10 +1316,10 @@ First, you must set environment variables to match your Docker and Auth0 setting
 # generate a random password for PostgreSQL
 DB_PASSWORD=$(head -c 16 /dev/urandom | base64 -w0)
 DOCKER_USERNAME=<your-dockerhub-username>
-OKTA_ISSUER=<your-auth0-issuer>
-OKTA_CLIENT_ID=<your-auth0-client-id>
-OKTA_CLIENT_SECRET=<your-auth0-client-secret>
-OKTA_AUDIENCE=<your-auth0-audience>
+AUTH0_ISSUER=<your-auth0-issuer>
+AUTH0_CLIENT_ID=<your-auth0-client-id>
+AUTH0_CLIENT_SECRET=<your-auth0-client-secret>
+AUTH0_AUDIENCE=<your-auth0-audience>
 ----
 
 Then, run:
@@ -1413,14 +1402,14 @@ spec:
               value: bootiful-angular
             - name: SPRING_DATASOURCE_PASSWORD
               value: $DB_PASSWORD
-            - name: OKTA_OAUTH2_ISSUER
-              value: $OKTA_ISSUER
-            - name: OKTA_OAUTH2_CLIENT_ID
-              value: $OKTA_CLIENT_ID
-            - name: OKTA_OAUTH2_CLIENT_SECRET
-              value: $OKTA_CLIENT_SECRET
-            - name: OKTA_OAUTH2_AUDIENCE
-              value: $OKTA_AUDIENCE
+            - name: AUTH0_ISSUER
+              value: $AUTH0_ISSUER
+            - name: AUTH0_CLIENT_ID
+              value: $AUTH0_CLIENT_ID
+            - name: AUTH0_CLIENT_SECRET
+              value: $AUTH0_CLIENT_SECRET
+            - name: AUTH0_AUDIENCE
+              value: $AUTH0_AUDIENCE
 EOF
 ----
 
@@ -1445,14 +1434,14 @@ spec:
               value: bootiful-angular
             - name: SPRING_DATASOURCE_PASSWORD
               value: $DB_PASSWORD
-            - name: OKTA_OAUTH2_ISSUER
-              value: $OKTA_ISSUER
-            - name: OKTA_OAUTH2_CLIENT_ID
-              value: $OKTA_CLIENT_ID
-            - name: OKTA_OAUTH2_CLIENT_SECRET
-              value: $OKTA_CLIENT_SECRET
-            - name: OKTA_OAUTH2_AUDIENCE
-              value: $OKTA_AUDIENCE
+            - name: AUTH0_ISSUER
+              value: $AUTH0_ISSUER
+            - name: AUTH0_CLIENT_ID
+              value: $AUTH0_CLIENT_ID
+            - name: AUTH0_CLIENT_SECRET
+              value: $AUTH0_CLIENT_SECRET
+            - name: AUTH0_AUDIENCE
+              value: $AUTH0_AUDIENCE
             - name: SPRING_JPA_HIBERNATE_DDL_AUTO
               value: validate
 EOF
@@ -1475,7 +1464,7 @@ bootiful-angular   https://bootiful-angular.default.34.72.191.176.sslip.io
 
 You'll need to add this URL as an **Allowed Callback URL** and an **Allowed Logout URL** to your Spring Boot app in the Auth0 management console to log in. Access it with ease using `auth0 apps open`. Then, add the following URLs:
 
-- Callback: `<app-url>/login/oauth2/code/okta`
+- Callback: `<app-url>/login/oauth2/code/auth0`
 - Logout: `<app-url>`
 
 Then, you can sign in to your app running on Knative! Add a note or two to prove it all works.
