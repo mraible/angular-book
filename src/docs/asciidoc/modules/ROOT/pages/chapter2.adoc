@@ -302,19 +302,19 @@ auth0 apps create \
   --reveal-secrets
 ----
 
-Copy the results of the previous command into an `.auth0.env` file. You'll need to replace the placeholders with your values.
+Copy the results of the previous command into a `.env` file in the `notes-api` directory. You'll need to replace the placeholders with your values.
 
 [source,shell]
 ----
-export AUTH0_ISSUER=https://<your-auth0-domain>/
-export AUTH0_CLIENT_ID=<your-client-id>
-export AUTH0_CLIENT_SECRET=<your-client-secret>
-export AUTH0_AUDIENCE=https://<your-auth0-domain>/api/v2/
+AUTH0_ISSUER=https://<your-auth0-domain>/
+AUTH0_CLIENT_ID=<your-client-id>
+AUTH0_CLIENT_SECRET=<your-client-secret>
+AUTH0_AUDIENCE=https://<your-auth0-domain>/api/v2/
 ----
 
-After replacing the `<...>` placeholders with your values, run `source .auth0.env` to set these environment variables. Add `.auth0.env` to your `.gitignore` file, so your client secret doesn't end up in source control.
+Replace the `<...>` placeholders with your values. Add `.env` to your `.gitignore` file, so your client secret doesn't end up in source control.
 
-Spring Security reads its OAuth 2.0 settings from Spring Boot properties. Add the following to `src/main/resources/application.properties` to log in with Auth0 and validate access tokens from it:
+Spring Security reads its OAuth 2.0 settings from Spring Boot properties. Add the following to `src/main/resources/application.properties` to log in with Auth0 and validate access tokens from it. The last line tells Spring Boot to read your `.env` file, so you don't need to set environment variables before you start the app.
 
 [source,properties]
 .notes-api/src/main/resources/application.properties
@@ -325,6 +325,7 @@ spring.security.oauth2.client.registration.auth0.scope=openid,profile,email
 spring.security.oauth2.client.provider.auth0.issuer-uri=${AUTH0_ISSUER}
 spring.security.oauth2.resourceserver.jwt.issuer-uri=${AUTH0_ISSUER}
 spring.security.oauth2.resourceserver.jwt.audiences=${AUTH0_AUDIENCE}
+spring.config.import=optional:file:.env[.properties]
 ----
 
 The `auth0` in the property names is the registration ID, which is also the last part of the callback URL you registered. The audience makes Spring Security reject access tokens that Auth0 issued for other APIs.
@@ -942,7 +943,7 @@ In the final example for this chapter, I opted to return IDs from my Spring Boot
 
 == Mocking Spring Security's OIDC Configuration
 
-If you open a new terminal window and run `./gradlew test` in the `notes-api` directory, tests will fail. This happens because Spring Security cannot connect to an identity provider on startup. You can run `source .auth0.env` before running `./gradlew test` to solve the problem. However, this is not a good long-term solution, especially for continuous integration.
+Your tests pass on your machine, because Spring Boot reads your `.env` file and connects to Auth0 on startup. On a continuous integration server, there's no `.env` file (it holds your client secret), so Spring Security can't connect to an identity provider, and the tests fail.
 
 To solve this problem, mock the OIDC configuration by creating a `notes-api/src/test/.../notes/MockSecurityConfiguration.kt` class.
 
