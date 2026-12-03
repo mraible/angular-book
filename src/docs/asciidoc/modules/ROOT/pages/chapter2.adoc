@@ -47,7 +47,6 @@ endif::[]
 
 * https://nodejs.org/[Node 24]+
 * https://adoptium.net/[Java 17]+
-* https://httpie.io/docs#installation[HTTPie]
 
 To install Node and Java on a Mac, Linux, or Windows Subsystem for Linux (WSL), you can use https://docs.brew.sh/Installation[Homebrew].
 
@@ -248,38 +247,42 @@ Now that you've created a secure Angular app let's create a Spring Boot app to s
 
 == Create a Spring Boot App
 
-The Spring team created https://start.spring.io[start.spring.io] to help you create Spring Boot apps quickly with minimal fuss. This site is a Spring Boot app with a REST API you can use with HTTPie.
+The Spring team created https://start.spring.io[start.spring.io] to help you create Spring Boot apps quickly with minimal fuss.
 
 Kotlin is an intriguing language for Spring developers because it reduces boilerplate code and allows succinct, effective code. Kotlin is 100% interoperable with Java, so you can continue to use the Java libraries and frameworks you know and love. Not only that, but Spring has first-class support for Kotlin.
 
 Create a new Spring Boot app that uses Kotlin and Gradle, and has the necessary dependencies to create a secure CRUD API.
 
+ifeval::["{media}" != "prepress"]
+Open link:https://start.spring.io/#!type=gradle-project-kotlin&language=kotlin&platformVersion=4.2.0&packaging=jar&jvmVersion=17&groupId=com.example&artifactId=notes-api&name=notes-api&description=Notes%20API%20for%20Spring%20Boot&packageName=com.example.notes&dependencies=h2,data-jpa,data-rest,oauth2-resource-server,oauth2-client,validation,web[start.spring.io with these options selected]. Click *Generate*, and your browser downloads `notes-api.zip`.
+
+.Create app with start.spring.io
+image::angular-spring-boot/start.spring.io.png[Create app with start.spring.io, 800, scaledwidth="85%", align=center]
+
+If you'd rather use a terminal, this command downloads the same app:
+endif::[]
 ifeval::["{media}" == "prepress"]
 <<<
+Run this command in a terminal to download it:
 endif::[]
+
 [source,shell]
 ----
-https start.spring.io/starter.zip type==gradle-project-kotlin \
-  language==kotlin bootVersion==4.2.0 \
-  artifactId==notes-api packageName==com.example.notes \
-  dependencies==h2,data-jpa,data-rest,oauth2-resource-server,oauth2-client,validation,web -d
+curl https://start.spring.io/starter.zip -d type=gradle-project-kotlin \
+  -d language=kotlin -d bootVersion=4.2.0 \
+  -d artifactId=notes-api -d packageName=com.example.notes \
+  -d dependencies=h2,data-jpa,data-rest,oauth2-resource-server,oauth2-client,validation,web \
+  -o notes-api.zip
 ----
 
 NOTE: You can remove the `bootVersion` parameter to use the latest version of Spring Boot. Or, you can change it to a newer version, and it _should_ work. The value used here has been QA'd and is guaranteed to work.
 
-Run this command in a terminal, and a `notes-api.zip` file will be downloaded. Expand it into the `angular-spring-boot/notes-api` directory.
+Expand `notes-api.zip` into the `angular-spring-boot/notes-api` directory.
 
 [source,shell]
 ----
 unzip notes-api.zip -d angular-spring-boot/notes-api
 ----
-
-ifeval::["{media}" != "prepress"]
-You can also use https://start.spring.io/#!type=gradle-project-kotlin&language=kotlin&platformVersion=4.2.0&packaging=jar&jvmVersion=17&groupId=com.example&artifactId=notes-api&name=notes-api&description=Notes%20API%20for%20Spring%20Boot&packageName=com.example.notes&dependencies=h2,data-jpa,data-rest,oauth2-resource-server,oauth2-client,validation,web[start.spring.io] in your browser to create this same app.
-
-.Create app with start.spring.io
-image::angular-spring-boot/start.spring.io.png[Create app with start.spring.io, 800, scaledwidth="85%", align=center]
-endif::[]
 
 === Secure Spring Boot with Spring Security
 
