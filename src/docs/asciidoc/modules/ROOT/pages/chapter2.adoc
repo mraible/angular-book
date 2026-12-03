@@ -351,6 +351,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.security.config.Customizer.withDefaults
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint
 import org.springframework.security.web.SecurityFilterChain
 
 @Configuration
@@ -362,15 +363,21 @@ class SecurityConfiguration {
             .authorizeHttpRequests { authz ->
                 authz.anyRequest().authenticated()
             }
-            .oauth2Login(withDefaults())
-            .oauth2ResourceServer().jwt()
+            .oauth2Login(withDefaults()) // <.>
+            .oauth2ResourceServer { it.jwt(withDefaults()) } // <.>
+            .exceptionHandling { // <.>
+                it.defaultAuthenticationEntryPointFor(BearerTokenAuthenticationEntryPoint()) { request ->
+                    request.getHeader("Accept")?.contains("text/html") != true
+                }
+            }
 
         return http.build()
     }
 }
 ----
-
-NOTE: The `oauth2Login()` configuration is not necessary for this example to work. It's only needed if you want to require authentication from a browser and can be useful to test logging in without a client.
+<.> Lets you log in from a browser, so you can try your API before you have a client.
+<.> Accepts requests that have an access token in an `Authorization` header.
+<.> Pages you open in a browser still redirect to Auth0 to log in. Requests that don't ask for HTML, like the ones your Angular app will make, get a `401 Unauthorized` instead of a redirect they can't follow. You'll see this error when you break your app on purpose later in this chapter.
 
 === Spring Data REST
 
@@ -548,7 +555,7 @@ class SecurityConfiguration {
     fun webSecurity(http: HttpSecurity): SecurityFilterChain {
         ...
 
-        http.cors()
+        http.cors(withDefaults())
         return http.build()
     }
 
@@ -744,6 +751,33 @@ Now you'll see your notes listed. Nice work!
 
 .Notes User List
 image::angular-spring-boot/notes-user-list.png[Notes User List, 800, scaledwidth="100%", align=center]
+
+=== Break It on Purpose
+
+Your notes load because Auth0's HTTP interceptor adds an access token to every request to `http://localhost:8080`. See what happens without it. In `src/app/app.config.ts`, remove the interceptor:
+
+[source,typescript]
+----
+provideHttpClient(),
+----
+
+Your browser reloads, and the list shows *Error loading notes.* Open your browser's developer tools, click the *Network* tab, and reload the page. Click the `notes` request. Spring Boot answered with `401 Unauthorized` and this header:
+
+[source,http]
+----
+WWW-Authenticate: Bearer resource_metadata="http://localhost:8080/.well-known/oauth-protected-resource"
+----
+
+`Bearer` is your API telling the client what it wants: an access token in an `Authorization: Bearer` header. Your API is an OAuth 2.0 _resource server_. It turns away any request that doesn't carry a valid token, even from an app that's logged in.
+
+Put the interceptor back:
+
+[source,typescript]
+----
+provideHttpClient(withInterceptors([authHttpInterceptorFn])),
+----
+
+Your notes return. Click the `notes` request again and look at its *Request Headers*. You'll see `Authorization: Bearer eyJ...`. That's the access token Auth0 gave your Angular app when you logged in, and the interceptor sends it with every API call.
 
 You might be wondering how the `NoteListComponent` works. It loads the user's notes from the `NoteService` when the component initializes and also contains `select()` and `delete()` methods. It can talk to your secured Spring Boot API because the aforementioned `AuthInterceptor` adds an access token to the request.
 
