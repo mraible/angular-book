@@ -46,11 +46,11 @@ auth0 apps update <spring-boot-client-id> \
   --web-origins http://localhost:8080,https://bootiful-angular.herokuapp.com
 ----
 
-Now you'll need to set the `AUTH0_*` environment variables on Heroku for your Spring Boot app. You can do this by running `heroku config:set` or using the **Settings** tab in the Heroku dashboard. You can also use the following command from the `angular-deployment/notes-api` directory. If you don't have an `.auth0.env` file in this directory, copy the one from the `angular-bootstrap/notes-api` directory.
+Now you'll need to set the `AUTH0_*` environment variables on Heroku for your Spring Boot app. You can do this by running `heroku config:set` or using the **Settings** tab in the Heroku dashboard. You can also use the following command from the `angular-deployment/notes-api` directory. If you don't have a `.env` file in this directory, copy the one from the `angular-bootstrap/notes-api` directory.
 
 [source,shell]
 ----
-source .auth0.env
+source .env
 heroku config:set -a bootiful-angular \
   AUTH0_ISSUER=$AUTH0_ISSUER \
   AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID \
@@ -65,27 +65,12 @@ image::angular-deployment/heroku-config-vars.png[Heroku environment variables, 8
 
 === Deploy Your Angular + Spring Boot App to Heroku
 
-Start your Spring Boot app by navigating to the `notes-api` directory, sourcing this file, and running `./gradlew bootRun`.
+Start your Spring Boot app by navigating to the `notes-api` directory and running `./gradlew bootRun`. It reads your Auth0 settings from `.env`, whether you start it from a terminal or your IDE.
 
 [source,shell]
 ----
-source .auth0.env
 ./gradlew bootRun
 ----
-
-[TIP]
-.Environment Variables in IntelliJ IDEA
-====
-If you're using IntelliJ IDEA, you can copy the contents of `.auth0.env` and paste its values as environment variables. Edit the **DemoApplication** configuration, go to **Modify options** > **Environment variables**. Then, click the **Browse** icon on the right side of **Environment variables**.
-
-.Edit DemoApplication Configuration
-image::angular-deployment/idea-edit-configuration.png[Edit DemoApplication Configuration, 800, scaledwidth="100%", align=center]
-
-Next, click the paste icon. You'll need to delete `export` in the Name column. Now you can run your Spring Boot app with Auth0 from IDEA!
-
-.IntelliJ Environment Variables
-image::angular-deployment/idea-env-variables.png[IntelliJ Environment Variables, 600, scaledwidth="80%", align=center]
-====
 
 Your Angular app should already be configured for OIDC authentication from the last chapter. However, if you registered a new SPA app on Auth0, you must modify `auth-routing.module.ts` to use the new client ID.
 
@@ -151,7 +136,7 @@ Then run the following command in the `notes-api` directory to update your depen
 
 You can verify everything still works by running `./gradlew bootRun` and navigating to `http://localhost:8080/api/notes`. You should be redirected to Auth0 to log in, then back to your app.
 
-TIP: If your app fails to start, you must first run `source .auth0.env`.
+TIP: If your app fails to start, check that the `notes-api` directory has your `.env` file.
 
 For the Angular client, you can use npm-check-updates to upgrade npm dependencies.
 
@@ -385,7 +370,6 @@ In another terminal, run your Spring Boot app.
 
 [source,shell]
 ----
-source .auth0.env
 ./gradlew bootRun -Pprod
 ----
 
