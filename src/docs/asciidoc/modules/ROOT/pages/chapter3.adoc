@@ -57,12 +57,10 @@ Add Bootstrap and NG Bootstrap:
 
 [source,shell]
 ----
-rm package-lock.json
-ng update @angular/cli @angular/core
-ng add @ng-bootstrap/ng-bootstrap@14
+ng add @ng-bootstrap/ng-bootstrap@21.0.0
 ----
 
-This process will import `NgbModule` in `app.module.ts` and configure your app to use Bootstrap by adding a reference to `bootstrap.min.css` in `angular.json`.
+This command installs Bootstrap, NG Bootstrap, and `@angular/localize` (which NG Bootstrap uses for its translations). It adds `bootstrap.min.css` to the `styles` in `angular.json` and imports `NgbModule` in `app.config.ts`.
 
 If you run `ng serve -o`, you'll see it's pretty simple. And kinda ugly.
 
@@ -86,7 +84,7 @@ auth0 apps create \
   --origins http://localhost:4200 \
   --web-origins http://localhost:4200
 
-# Copy your domain and client ID into notes/src/app/auth-routing.module.ts
+# Copy your domain and client ID into notes/src/app/app.config.ts
 
 auth0 apps create \
   --name "Spring Boot" \
@@ -113,19 +111,19 @@ npm start
 ----
 ****
 
-Begin by changing `app.component.html` to use Bootstrap classes.
+Begin by changing `app.html` to use Bootstrap classes.
 
 [source,html]
-.src/app/app.component.html
+.src/app/app.html
 ----
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
   <div class="container-fluid">
-    <a class="navbar-brand text-light" href="#">{{ title }} app is running!</a>
+    <a class="navbar-brand text-light" href="#">{{ title() }} app is running!</a>
   </div>
 </nav>
 
 <div class="container-fluid pt-3">
-  <router-outlet></router-outlet>
+  <router-outlet />
 </div>
 ----
 
@@ -151,35 +149,35 @@ If you run the following `find` command in the `notes` project...
 
 [source,shell]
 ----
-find . -name "*.css" -not -path "./node_modules/*"
+find src -name "*.css"
 ----
 
-...you'll see three files have a `.css` extension.
+...you'll see five files have a `.css` extension.
 
 [source,shell]
 ----
-./src/app/home/home.component.css
-./src/app/app.component.css
-./src/styles.css
+src/styles.css
+src/app/app.css
+src/app/home/home.css
+src/app/note/note-list/note-list.css
+src/app/note/note-edit/note-edit.css
 ----
 
-You can manually rename these to have a `.scss` extension or do it programmatically.
+Rename them to have a `.scss` extension.
 
 [source,shell]
 ----
-find . -name "*.css" -not -path "./node_modules/*" | rename -v "s/css/scss/g"
+for f in $(find src -name "*.css"); do mv "$f" "${f%.css}.scss"; done
 ----
 
-NOTE: I had to `brew install rename` on my Mac for this command to work.
-
-Then, replace all references to `.css` files.
+Then, change the `styleUrl` in each component to point to its `.scss` file.
 
 [source,shell]
 ----
-find ./src/app -type f -exec sed -i '' -e  's/.css/.scss/g' {} \;
+perl -pi -e "s/\.css'/.scss'/" $(find src/app -name "*.ts")
 ----
 
-Modify `angular.json` to reference `src/styles.scss` (in the `build` and `test` sections) and remove `bootstrap.min.css`.
+Modify `angular.json` to reference `src/styles.scss` and remove `bootstrap.min.css`.
 
 [source,json]
 ----
@@ -188,29 +186,28 @@ Modify `angular.json` to reference `src/styles.scss` (in the `build` and `test` 
 ],
 ----
 
-And change `styles.scss` to import Bootstrap's Sass.
+TIP: To make `ng generate component` create `.scss` files from now on, add `"@schematics/angular:component": { "style": "scss" }` to the `schematics` object in `angular.json`.
 
-[source,css]
+And change `styles.scss` to load Bootstrap's Sass.
+
+[source,scss]
 .src/styles.scss
 ----
-@import 'bootstrap/scss/bootstrap.scss';
+@use 'bootstrap/scss/bootstrap';
 ----
 
-To demonstrate how to override Bootstrap's variables, create a `src/_variables.scss` and override the colors. You can see the https://github.com/twbs/bootstrap/blob/v5.2.3/scss/_variables.scss[default variables in Bootstrap's GitHub repo].
+To demonstrate how to override Bootstrap's variables, configure some of its colors where you load it. You can see the https://github.com/twbs/bootstrap/blob/v5.3.8/scss/_variables.scss[default variables in Bootstrap's GitHub repo].
 
-[source,sass]
+[source,scss]
+.src/styles.scss
 ----
-$primary: orange;
-$secondary: blue;
-$light: lighten($primary, 20%);
-$dark: darken($secondary, 10%);
-----
-
-Then import this file at the top of `src/styles.scss`:
-
-[source,sass]
-----
-@import 'variables', 'bootstrap/scss/bootstrap.scss';
+@use 'sass:color';
+@use 'bootstrap/scss/bootstrap' with (
+  $primary: orange,
+  $secondary: blue,
+  $light: color.scale(orange, $lightness: 40%),
+  $dark: color.scale(blue, $lightness: -20%)
+);
 ----
 
 You'll see the colors change after these updates.
@@ -218,41 +215,44 @@ You'll see the colors change after these updates.
 .Customized Bootstrap variables
 image::angular-bootstrap/bootstrap-sass.png[Customized Bootstrap variables, 800, scaledwidth="100%", align=center]
 
-Comment out (or remove) the variables in `_variables.scss` to revert to Bootstrap's default colors.
+Change `styles.scss` back to `@use 'bootstrap/scss/bootstrap';` to revert to Bootstrap's default colors.
 
 anchor:make-angular-beautiful[]
 
 == Make Your Angular App Beautiful with Bootstrap
 
-You can see from the screenshots above that `angular-crud` generates screens with some styling, but it's not quite right. Let's add a
+Your notes screens have some styling now, but it's not quite right. Let's add a
 ifeval::["{media}" != "prepress"]
-https://getbootstrap.com/docs/5.2/components/navbar/[Navbar]
+https://getbootstrap.com/docs/5.3/components/navbar/[Navbar]
 endif::[]
 ifeval::["{media}" == "prepress"]
 Navbar
 endif::[]
-in `app.component.html`. Change its HTML to have a collapsible navbar (for mobile devices), add links to useful sites, and add login/logout buttons. While you're at it, display a message to the user when they aren't authenticated.
+in `app.html`. Change its HTML to have a collapsible navbar (for mobile devices), add links to useful sites, and add login/logout buttons. While you're at it, display a message to the user when they aren't authenticated.
 
 [source,html]
-.src/app/app.component.html
+.src/app/app.html
 ----
 <nav class="navbar navbar-expand-lg navbar-dark bg-dark">
   <div class="container-fluid">
     <a class="navbar-brand" href="#">
-      <img src="/assets/images/angular.svg" width="30" height="30"
-           class="d-inline-block align-top" alt="Angular">
-      {{ title }}
+      <img src="/angular.svg" width="30" height="30" class="d-inline-block align-top" alt="Angular" />
+      {{ title() }}
     </a>
-    <button class="navbar-toggler" type="button" data-toggle="collapse"
-            data-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
-            aria-expanded="false" aria-label="Toggle navigation">
+    <button
+      class="navbar-toggler"
+      type="button"
+      aria-controls="navbarSupportedContent"
+      aria-expanded="false"
+      aria-label="Toggle navigation"
+    >
       <span class="navbar-toggler-icon"></span>
     </button>
 
     <div class="collapse navbar-collapse" id="navbarSupportedContent">
       <ul class="navbar-nav ms-auto mb-2 mb-lg-0">
         <li class="nav-item">
-          <a class="nav-link" href="#">Home</a>
+          <a class="nav-link" routerLink="/home">Home</a>
         </li>
         <li class="nav-item">
           <a class="nav-link" href="https://twitter.com/mraible">@mraible</a>
@@ -261,96 +261,100 @@ in `app.component.html`. Change its HTML to have a collapsible navbar (for mobil
           <a class="nav-link" href="https://github.com/mraible">GitHub</a>
         </li>
       </ul>
-      <form class="d-flex">
-        <button *ngIf="(auth.isAuthenticated$ | async) === false"
-                (click)="login()" type="button"
-                class="btn btn-outline-primary">Login</button>
-        <button *ngIf="auth.isAuthenticated$ | async"
-                (click)="logout()" type="button"
-                class="btn btn-outline-secondary">Logout</button>
-      </form>
+      <div class="d-flex">
+        @if (auth.isAuthenticated$ | async) {
+          <button (click)="logout()" type="button" class="btn btn-outline-secondary" id="logout">Logout</button>
+        } @else {
+          <button (click)="login()" type="button" class="btn btn-outline-primary" id="login">Login</button>
+        }
+      </div>
     </div>
   </div>
 </nav>
 
 <div class="container-fluid pt-3">
-  <a *ngIf="(auth.isAuthenticated$ | async) === false">Please log in to manage your notes.</a>
-  <router-outlet></router-outlet>
+  @if ((auth.isAuthenticated$ | async) === false) {
+    <p>Please log in to manage your notes.</p>
+  }
+  <router-outlet />
 </div>
 ----
 
 Download the `angular.svg` file from
 ifeval::["{media}" != "prepress"]
-https://angular.io/presskit[angular.io/presskit]
+https://angular.dev/press-kit[Angular's press kit]
 endif::[]
 ifeval::["{media}" == "prepress"]
-angular.io/presskit
+Angular's press kit
 endif::[]
-and add it to your project. You can do this quickly by running the following command from the `notes` directory.
+and add it to your project's `public` directory. You can do this quickly by running the following command from the `notes` directory.
 
 [source,shell]
 ----
-wget https://angular.io/assets/images/logos/angular/angular.svg -P src/assets/images/
+curl -o public/angular.svg https://angular.io/assets/images/logos/angular/angular.svg
 ----
 
-Add `AuthService` and `DOCUMENT` as imports to `AppComponent`, inject them into the constructor, and add `login()` and `logout()` methods.
+Inject `AuthService` and `DOCUMENT` in `App`, import `AsyncPipe` and `RouterLink` for its template, and add `login()` and `logout()` methods.
 
 [source,typescript]
+.src/app/app.ts
 ----
-import { Component, Inject } from '@angular/core';
+import { AsyncPipe, DOCUMENT } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
 import { AuthService } from '@auth0/auth0-angular';
-import { DOCUMENT } from '@angular/common';
 
 @Component({
+  imports: [AsyncPipe, RouterLink, RouterOutlet],
   selector: 'app-root',
-  templateUrl: './app.component.html',
-  styleUrls: ['./app.component.scss']
+  styleUrl: './app.scss',
+  templateUrl: './app.html',
 })
-export class AppComponent {
-  title = 'notes';
-
-  constructor(public auth: AuthService, @Inject(DOCUMENT) private doc: Document) {
-  }
+export class App {
+  protected readonly auth = inject(AuthService);
+  private readonly doc = inject(DOCUMENT);
+  protected readonly title = signal('notes');
 
   login(): void {
     this.auth.loginWithRedirect();
   }
 
   logout(): void {
-    this.auth.logout({
-      logoutParams: {
-        returnTo: this.doc.location.origin
-      }
-    });
+    this.auth.logout({ logoutParams: { returnTo: this.doc.location.origin } });
   }
 }
 ----
 
-Remove the login and logout buttons from `home.component.html`:
+Remove the login and logout buttons from `home.html`:
 
+// source: notes/src/app/home/home.html
 [source,html]
-.src/app/home/home.component.html
+.src/app/home/home.html
 ----
-<p><a routerLink="/notes" *ngIf="auth.isAuthenticated$ | async">View Notes</a></p>
+@if (auth.isAuthenticated$ | async) {
+  <p><a routerLink="/notes">View Notes</a></p>
+}
 ----
 
-You can also remove the `login()` and `logout()` methods from `home.component.ts`.
+You can also remove the `login()` and `logout()` methods from `home.ts`.
 
+// source: notes/src/app/home/home.ts
 [source,typescript]
-.src/app/home/home.component.ts
+.src/app/home/home.ts
 ----
-import { Component, Inject } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { AsyncPipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '@auth0/auth0-angular';
 
 @Component({
   selector: 'app-home',
-  templateUrl: './home.component.html',
-  styleUrls: ['./home.component.scss']
+  imports: [AsyncPipe, RouterLink],
+  templateUrl: './home.html',
+  styleUrl: './home.scss',
 })
-export class HomeComponent {
-
-  constructor(public auth: AuthService) {
-  }
+export class Home {
+  protected readonly auth = inject(AuthService);
 }
 ----
 
@@ -367,31 +371,58 @@ If you reduce the width of your browser window, you'll see the menu collapse to 
 .Navbar squished
 image::angular-bootstrap/navbar-squished.png[Navbar squished, 600, scaledwidth="70%", align=center]
 
-However, if you click on it, the menu doesn't expand. To fix that, you must use the `ngbCollapse` directive from NG Bootstrap. Modify `app.component.html` to have a click handler on the navbar toggle and add `ngbCollapse` to the menu.
+However, if you click on it, the menu doesn't expand. To fix that, you must use the `ngbCollapse` directive from NG Bootstrap. Modify `app.html` to have a click handler on the navbar toggle and add `ngbCollapse` to the menu.
 
 [source,html]
-.src/app/app/app.component.html
+.src/app/app.html
 ----
-<button (click)="isCollapsed = !isCollapsed" class="navbar-toggler" ...>
+<button
+  (click)="isCollapsed.set(!isCollapsed())"
+  class="navbar-toggler"
+  type="button"
+  aria-controls="navbarSupportedContent"
+  [attr.aria-expanded]="!isCollapsed()"
+  aria-label="Toggle navigation"
+>
   ...
 </button>
 
-<div [ngbCollapse]="isCollapsed" class="collapse navbar-collapse" ...>
+<div [ngbCollapse]="isCollapsed()" class="collapse navbar-collapse" id="navbarSupportedContent">
   ...
 </div>
 ----
 
-Then add `isCollapsed` in `app.component.ts` and change the `title` to be capitalized.
+Then import `NgbCollapse` in `app.ts`, add an `isCollapsed` signal, and change the `title` to be capitalized.
 
+// source: notes/src/app/app.ts
 [source,typescript]
-.src/app/app/app.component.ts
+.src/app/app.ts
 ----
-export class AppComponent {
-  title = 'Notes';
-  isCollapsed = true;
+import { AsyncPipe, DOCUMENT } from '@angular/common';
+import { Component, inject, signal } from '@angular/core';
+import { RouterLink, RouterOutlet } from '@angular/router';
+import { AuthService } from '@auth0/auth0-angular';
+import { NgbCollapse } from '@ng-bootstrap/ng-bootstrap';
 
-  ...
+@Component({
+  imports: [AsyncPipe, NgbCollapse, RouterLink, RouterOutlet],
+  selector: 'app-root',
+  styleUrl: './app.scss',
+  templateUrl: './app.html',
+})
+export class App {
+  protected readonly auth = inject(AuthService);
+  private readonly doc = inject(DOCUMENT);
+  protected readonly title = signal('Notes');
+  protected readonly isCollapsed = signal(true);
 
+  login(): void {
+    this.auth.loginWithRedirect();
+  }
+
+  logout(): void {
+    this.auth.logout({ logoutParams: { returnTo: this.doc.location.origin } });
+  }
 }
 ----
 
@@ -402,65 +433,153 @@ image::angular-bootstrap/notes-menu.png[Squished navbar with menu, 600, scaledwi
 
 === Refactor Unit Tests to Pass
 
-You changed some elements and values that will cause tests in `app.component.spec.ts` to fail. Update the tests to look for uppercase "`Note`" and import `NgbModule`.
+You changed some elements and values that will cause tests to fail. `App` now uses `AuthService` and router links, so its test needs a stand-in for `AuthService` and the router. Update `app.spec.ts` to look for the capitalized "`Notes`" in the navbar and check that the login button shows when you're not authenticated.
 
+// source: notes/src/app/app.spec.ts
 [source,typescript]
-.src/app/app.component.spec.ts
+.src/app/app.spec.ts
 ----
-import { NgbModule } from '@ng-bootstrap/ng-bootstrap';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AuthService } from '@auth0/auth0-angular';
+import { of } from 'rxjs';
+import { App } from './app';
 
-describe('AppComponent', () => {
-  ...
-
-  beforeEach(waitForAsync(() => {
-    TestBed.configureTestingModule({
-      imports: [
-        ...
-        NgbModule
+describe('App', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [App],
+      providers: [
+        provideRouter([]),
+        {
+          provide: AuthService,
+          useValue: { isAuthenticated$: of(false), loginWithRedirect: () => {}, logout: () => {} },
+        },
       ],
-      ...
     }).compileComponents();
-  }));
-
-  ...
-
-  it(`should have as title 'notes'`, () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    const app = fixture.componentInstance;
-    expect(app.title).toEqual('Notes');
   });
 
-  it('should render title', () => {
-    const fixture = TestBed.createComponent(AppComponent);
-    fixture.detectChanges();
+  it('should create the app', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    expect(app).toBeTruthy();
+  });
+
+  it('should render title', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('nav')?.textContent).toContain('Notes');
+  });
+
+  it('should show a login button when not authenticated', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('#login')).toBeTruthy();
   });
 });
 ----
 
+The login button moved out of `Home`, so update `home.spec.ts` to check that the **View Notes** link is hidden when you're not authenticated.
+
+// source: notes/src/app/home/home.spec.ts
+[source,typescript]
+.src/app/home/home.spec.ts
+----
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { AuthService } from '@auth0/auth0-angular';
+import { of } from 'rxjs';
+import { Home } from './home';
+
+describe('Home', () => {
+  let component: Home;
+  let fixture: ComponentFixture<Home>;
+
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [
+        provideRouter([]),
+        {
+          provide: AuthService,
+          useValue: { isAuthenticated$: of(false) },
+        },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(Home);
+    component = fixture.componentInstance;
+    await fixture.whenStable();
+  });
+
+  it('should create', () => {
+    expect(component).toBeTruthy();
+  });
+
+  it('should hide the notes link when not authenticated', () => {
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('a')).toBeNull();
+  });
+});
+----
+
+Run `ng test` to confirm all your tests pass.
+
 === Update the Note List Angular Template
 
-Modify the `note-list.component.html` so the search form is all on one line.
+Modify `note-list.html` to add a breadcrumb, put the search form on one line, and use Bootstrap's table and button classes.
 
 [source,html]
-.src/app/note/note-list/note-list.component.html
+.src/app/note/note-list/note-list.html
 ----
-...
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a routerLink="/">Home</a></li>
+    <li class="breadcrumb-item active">Notes</li>
+  </ol>
+</nav>
 <h2>Notes List</h2>
-<form #f="ngForm" class="row g-2">
+<form (ngSubmit)="search()" class="row g-2">
   <div class="col-auto">
-    <input [(ngModel)]="filter.title" type="search" name="query"
-           placeholder="Title" class="form-control ml-2 mr-2">
+    <input [(ngModel)]="title" type="search" name="query" placeholder="Title" class="form-control" />
   </div>
   <div class="col-auto">
-    <button (click)="search($event)" [disabled]="!f?.valid"
-            class="btn btn-primary">Search</button>
-    <a [routerLink]="['../notes', 'new' ]"
-            class="btn btn-default ml-2">New</a>
+    <button type="submit" class="btn btn-primary">Search</button>
+    <a routerLink="/notes/new" class="btn btn-default ms-2">New</a>
   </div>
 </form>
-...
+@if (feedback(); as feedback) {
+  <div class="alert alert-{{ feedback.type }} mt-3">{{ feedback.message }}</div>
+}
+@if (notes().length > 0) {
+  <div class="table-responsive">
+    <table class="table table-centered table-hover mb-0" id="datatable">
+      <thead>
+        <tr>
+          <th class="border-top-0" scope="col">Id</th>
+          <th class="border-top-0" scope="col">Title</th>
+          <th class="border-top-0" scope="col">Text</th>
+          <th class="border-top-0" scope="col" style="width: 120px"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (note of notes(); track note.id) {
+          <tr>
+            <td>{{ note.id }}</td>
+            <td>{{ note.title }}</td>
+            <td>{{ note.text }}</td>
+            <td style="white-space: nowrap">
+              <a [routerLink]="['/notes', note.id]" class="btn btn-secondary">Edit</a>&nbsp;
+              <button (click)="delete(note)" class="btn btn-danger">Delete</button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}
 ----
 
 That looks better!
@@ -472,81 +591,85 @@ image::angular-bootstrap/styled-notes-list.png[Styled Notes List, 800, scaledwid
 
 If you click the **New** button, you'll see the form needs some work, too. Bootstrap has excellent support for
 ifeval::["{media}" != "prepress"]
-https://getbootstrap.com/docs/5.2/forms/overview/[stylish forms]
+https://getbootstrap.com/docs/5.3/forms/overview/[stylish forms]
 endif::[]
 ifeval::["{media}" == "prepress"]
 stylish forms
 endif::[]
-using its `form-label` and `form-control` classes. `note-edit.component.html` already uses these classes, but there are updates needed for Bootstrap 5.
+using its `form-control` class.
 
-The following HTML will add floating labels to your form using the `form-floating` class and add more spacing with `mb-3`.
+The following HTML adds a breadcrumb, floating labels with the `form-floating` class, more spacing with `mb-3`, and validation for the title.
 
+// source: notes/src/app/note/note-edit/note-edit.html
 [source,html]
-.src/app/note/note-edit/note-edit.component.html
+.src/app/note/note-edit/note-edit.html
 ----
 <nav aria-label="breadcrumb">
   <ol class="breadcrumb">
     <li class="breadcrumb-item"><a routerLink="/">Home</a></li>
-    <li class="breadcrumb-item active">Notes</li>
+    <li class="breadcrumb-item"><a routerLink="/notes">Notes</a></li>
+    <li class="breadcrumb-item active">{{ note()?.id ? 'Edit' : 'New' }}</li>
   </ol>
 </nav>
 <h2>Notes Detail</h2>
-<div *ngIf="feedback.message"
-     class="alert alert-{{feedback.type}}">{{ feedback.message }}</div>
-<form *ngIf="note" #editForm="ngForm" (ngSubmit)="save()"
-      class="form-floating">
+@if (feedback(); as feedback) {
+  <div class="alert alert-{{ feedback.type }}">{{ feedback.message }}</div>
+}
+@if (note(); as note) {
+  <form #editForm="ngForm" (ngSubmit)="save(note)">
+    <div class="mb-3">
+      <label>Id</label>
+      {{ note.id || 'n/a' }}
+    </div>
 
-  <div class="mb-3">
-    <label>Id</label>
-    {{note.id || 'n/a'}}
-  </div>
+    <div class="form-floating mb-3">
+      <input
+        [(ngModel)]="note.title"
+        id="title"
+        name="title"
+        #title="ngModel"
+        class="form-control"
+        placeholder="title"
+        required
+        [class.is-invalid]="title.touched && title.invalid"
+        [class.is-valid]="title.touched && title.valid"
+      />
+      <label for="title">Title</label>
+      @if (title.invalid) {
+        <div class="invalid-feedback d-block">Title is required</div>
+      }
+    </div>
 
-  <div class="form-floating mb-3">
-    <input [(ngModel)]="note.title" id="title" name="title"
-           class="form-control" placeholder="title">
-    <label for="title">Title</label>
-  </div>
+    <div class="form-floating mb-3">
+      <input [(ngModel)]="note.text" id="text" name="text" class="form-control" placeholder="text" />
+      <label for="text">Text</label>
+    </div>
 
-  <div class="form-floating mb-3">
-    <input [(ngModel)]="note.text" id="text" name="text"
-           class="form-control" placeholder="text">
-    <label for="text">Text</label>
-  </div>
-
-  <div class="btn-group mt-3" role="group">
-    <button type="submit" class="btn btn-primary"
-            [disabled]="!editForm.form.valid">Save</button>
-    <button type="button" class="btn btn-secondary ml-2"
-            (click)="cancel()">Cancel</button>
-  </div>
-</form>
+    <div class="mt-3">
+      <button type="submit" class="btn btn-primary" [disabled]="!editForm.form.valid">Save</button>
+      <button type="button" class="btn btn-secondary ms-2" (click)="cancel()">Cancel</button>
+    </div>
+  </form>
+}
 ----
 
-That's an improvement!
+The title's `<input>` has a `required` attribute and a `#title="ngModel"` reference, so the template can check whether it's valid. The `[class.is-invalid]` and `[class.is-valid]` bindings add Bootstrap's validation classes as the rules pass and fail. It's a cool feature that web developers love!
 
-.Styled Notes Form
-image::angular-bootstrap/styled-notes-form.png[Styled Notes Form, 800, scaledwidth="100%", align=center]
+The breadcrumb uses `routerLink`, so add `RouterLink` to the imports in `note-edit.ts`.
 
-To make the `title` field required, add a `required` attribute to its `<input>` tag, along with a name so that it can be referenced in an error message.
-
-ifeval::["{media}" == "prepress"]
-<<<
-endif::[]
-[source,html]
+// source: notes/src/app/note/note-edit/note-edit.ts /^import \{ Router, RouterLink \}/+0 /^@Component/../^\}\)$/
+[source,typescript]
+.src/app/note/note-edit/note-edit.ts
 ----
-<div class="form-floating mb-3">
-  <input [(ngModel)]="note.title" id="title" name="title" #name="ngModel"
-         class="form-control" placeholder="title" required
-         [ngClass]="{'is-invalid': name.touched && name.invalid,
-                     'is-valid': name.touched && name.valid}">
-  <div [hidden]="name.valid" style="display: block" class="invalid-feedback">
-    Title is required
-  </div>
-  <label for="title">Title</label>
-</div>
+import { Router, RouterLink } from '@angular/router';
+...
+@Component({
+  selector: 'app-note-edit',
+  imports: [FormsModule, RouterLink],
+  templateUrl: './note-edit.html',
+  styleUrl: './note-edit.scss',
+})
 ----
-
-You might notice the expression on the `[ngClass]` attribute. This adds CSS classes to the element as validation rules pass and fail. It's a cool feature that web developers love!
 
 When you add a new note, it'll let you know it requires a title.
 
@@ -564,10 +687,10 @@ At the beginning of this section, I said I'd show you how to develop a searchabl
 
 === Add Search by Title with Spring Data JPA
 
-Adding search functionality requires the fewest code modifications. Change the `UserController#notes()` method in your Spring Boot app to accept a title parameter and return notes with the parameter's value in their title.
+Your Angular app already sends the title from its search form as a `title` parameter. Adding search functionality to the API requires the fewest code modifications. Change the `UserController#notes()` method in your Spring Boot app to accept a title parameter and return notes with the parameter's value in their title.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/.../notes/UserController.kt
+.notes-api/src/main/kotlin/com/example/notes/UserController.kt
 ----
 @GetMapping("/user/notes")
 fun notes(principal: Principal, title: String?): List<Note> {
@@ -581,10 +704,10 @@ fun notes(principal: Principal, title: String?): List<Note> {
 }
 ----
 
-Add the new repository method to the `NotesRepository` in `DemoApplication.kt`.
+Add the new repository method to the `NotesRepository` in `NotesApiApplication.kt`.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/.../notes/DemoApplication.kt
+.notes-api/src/main/kotlin/com/example/notes/NotesApiApplication.kt
 ----
 @RepositoryRestResource
 interface NotesRepository : JpaRepository<Note, Long> {
@@ -595,178 +718,11 @@ interface NotesRepository : JpaRepository<Note, Long> {
 
 Restart your server and add a few notes, and you should be able to search for them by title in your Angular app. I love how Spring Data JPA makes this so easy!
 
-=== Add Sort Functionality with Angular and Bootstrap
-
-To begin, create a `sortable.directive.ts` directive to show a direction indicator.
-
-[source,typescript]
-.src/app/note/note-list/sortable.directive.ts
-----
-import { Directive, EventEmitter, Input, Output } from '@angular/core';
-
-export type SortDirection = 'asc' | 'desc' | '';
-const rotate: { [key: string]: SortDirection } = {asc: 'desc', desc: '', '': 'asc'};
-
-export interface SortEvent {
-  column: string;
-  direction: SortDirection;
-}
-
-@Directive({
-  selector: 'th[sortable]',
-  host: {
-    '[class.asc]': 'direction === "asc"',
-    '[class.desc]': 'direction === "desc"',
-    '(click)': 'rotate()'
-  }
-})
-export class SortableHeaderDirective {
-
-  @Input() sortable!: string;
-  @Input() direction: SortDirection = '';
-  @Output() sort = new EventEmitter<SortEvent>();
-
-  rotate() {
-    this.direction = rotate[this.direction];
-    this.sort.emit({column: this.sortable, direction: this.direction});
-  }
-}
-----
-
-Add it as a declaration in `note.module.ts`.
-
-[source,typescript]
-.src/app/note/note.module.ts
-----
-import { SortableHeaderDirective } from './note-list/sortable.directive';
-
-@NgModule({
-  ...
-  declarations: [
-    ...
-    SortableHeaderDirective
-  ],
-  ...
-}
-----
-
-Add a `headers` variable to `note-list.component.ts` and an `onSort()` method.
-
-[source,typescript]
-.src/app/note/note-list/note-list.component.ts
-----
-import { Component, OnInit, QueryList, ViewChildren } from '@angular/core';
-import { SortableHeaderDirective, SortEvent } from './sortable.directive';
-
-export class NoteListComponent implements OnInit {
-  @ViewChildren(SortableHeaderDirective) headers!: QueryList<SortableHeaderDirective>;
-
-  ...
-
-  onSort({column, direction}: SortEvent) {
-    // reset other headers
-    this.headers.forEach(header => {
-      if (header.sortable !== column) {
-        header.direction = '';
-      }
-    });
-
-    this.filter.column = column;
-    this.filter.direction = direction;
-    this.search();
-  }
-
-  ...
-}
-----
-
-Update the `note-filter.ts` to have `column` and `direction` properties.
-
-[source,typescript]
-.src/app/note/note-filter.ts
-----
-export class NoteFilter {
-  title = '';
-  column!: string;
-  direction!: string;
-}
-----
-
-Modify the `find()` method in `NoteService` to pass a `sort` parameter when appropriate.
-
-[source,typescript]
-.src/app/note/note.service.ts
-----
-import { map } from 'rxjs/operators';
-
-...
-
-find(filter: NoteFilter): Observable<Note[]> {
-  const params: any = {
-    title: filter.title,
-    sort: `${filter.column},${filter.direction}`,
-  };
-  if (!filter.direction) { delete params.sort; }
-
-  const userNotes = 'http://localhost:8080/user/notes';
-  return this.http.get(userNotes, {params, headers}).pipe(
-    map((response: any) => {
-      return response.content;
-    })
-  );
-}
-----
-
-Update `note-list.component.html` so it uses the `sortable` directive and calls `onSort()` when a user clicks it.
-
-[source,html]
-.src/app/note/note-list/note-list.component.html
-----
-<thead>
-  <tr>
-    <th class="border-top-0" scope="col">#</th>
-    <th class="border-top-0" scope="col" sortable="title"
-        (sort)="onSort($event)">Title</th>
-    <th class="border-top-0" scope="col" sortable="text"
-        (sort)="onSort($event)">Text</th>
-    <th class="border-top-0" scope="col" style="width:120px"></th>
-  </tr>
-</thead>
-----
-
-Add CSS in `styles.scss` to show a sort indicator when a user sorts a column.
-
-[source,css]
-.src/styles.scss
-----
-th[sortable] {
-  cursor: pointer;
-  user-select: none;
-  -webkit-user-select: none;
-}
-
-th[sortable].desc:before, th[sortable].asc:before {
-  content: '';
-  display: block;
-  background: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAmxJREFUeAHtmksrRVEUx72fH8CIGQNJkpGUUmakDEiZSJRIZsRQmCkTJRmZmJgQE0kpX0D5DJKJgff7v+ru2u3O3vvc67TOvsdatdrnnP1Y///v7HvvubdbUiIhBISAEBACQkAICAEhIAQ4CXSh2DnyDfmCPEG2Iv9F9MPlM/LHyAecdyMzHYNwR3fdNK/OH9HXl1UCozD24TCvILxizEDWIEzA0FcM8woCgRrJCoS5PIwrANQSMAJX1LEI9bqpQo4JYNFFKRSvIgsxHDVnqZgIkPnNBM0rIGtYk9YOOsqgbgepRCfdbmFtqhFkVEDVPjJp0+Z6e6hRHhqBKgg6ZDCvYBygVmUoEGoh5JTRvIJwhJo1aUOoh4CLPMyvxxi7EWOMgnCGsXXI1GIXlZUYX7ucU+kbR8NW8lh3O7cue0Pk32MKndfUxQFAwxdirk3fHappAnc0oqDPzDfGTBrCfHP04dM4oTV8cxr0SVzH9FF07xD3ib6xCDE+M+aUcVygtWzzbtGX2rPBrEUYfecfQkaFzYi6HjVnGBdtL7epqAlc1+jRdAap74RrnPc4BCijttY2tRcdN0g17w7HqZrXhdJTYAuS3hd8z+vKgK3V1zWPae0mZDMykadBn1hTQBLnZNwVrJpSe/NwEeDsEwCctEOsJTsgxLvCqUl2ACftEGvJDgjxrnBqkh3ASTvEWrIDQrwrnJpkB3DSDrGW7IAQ7wqnJtkBnLRztejXXVu4+mxz/nQ9jR1w5VB86ejLTFcnnDwhzV+F6T+CHZlx6THSjn76eyyBIOPHyDakhBAQAkJACAgBISAEhIAQYCLwC8JxpAmsEGt6AAAAAElFTkSuQmCC') no-repeat;
-  background-size: 22px;
-  width: 22px;
-  height: 22px;
-  float: left;
-  margin-left: -22px;
-}
-
-th[sortable].desc:before {
-  transform: rotate(180deg);
-  -ms-transform: rotate(180deg);
-}
-----
-
 === Add Sorting and Paging in Spring Boot with Spring Data JPA
 
 On the server, you can use
 ifeval::["{media}" != "prepress"]
-https://docs.spring.io/spring-data/rest/docs/current/reference/html/#paging-and-sorting[Spring Data's support for paging and sorting].
+https://docs.spring.io/spring-data/rest/reference/paging-and-sorting.html[Spring Data's support for paging and sorting].
 endif::[]
 ifeval::["{media}" == "prepress"]
 Spring Data's support for paging and sorting.
@@ -774,49 +730,33 @@ endif::[]
 Add a `Pageable` argument to `UserController#notes()` and return a `Page` instead of a `List`.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/.../notes/UserController.kt
+.notes-api/src/main/kotlin/com/example/notes/UserController.kt
 ----
-package com.example.notes
-
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
-import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.core.oidc.user.OidcUser
-import org.springframework.web.bind.annotation.GetMapping
-import org.springframework.web.bind.annotation.RestController
-import java.security.Principal
+...
 
-@RestController
-class UserController(val repository: NotesRepository) {
-
-    @GetMapping("/user/notes")
-    fun notes(principal: Principal, title: String?, pageable: Pageable): Page<Note> {
-        println("Fetching notes for user: ${principal.name}")
-        return if (title.isNullOrEmpty()) {
-            repository.findAllByUsername(principal.name, pageable)
-        } else {
-            println("Searching for title: ${title}")
-            repository.findAllByUsernameAndTitleContainingIgnoreCase(principal.name, title, pageable)
-        }
-    }
-
-    @GetMapping("/user")
-    fun user(@AuthenticationPrincipal user: OidcUser): OidcUser {
-        return user
+@GetMapping("/user/notes")
+fun notes(principal: Principal, title: String?, pageable: Pageable): Page<Note> {
+    println("Fetching notes for user: ${principal.name}")
+    return if (title.isNullOrEmpty()) {
+        repository.findAllByUsername(principal.name, pageable)
+    } else {
+        println("Searching for title: ${title}")
+        repository.findAllByUsernameAndTitleContainingIgnoreCase(principal.name, title, pageable)
     }
 }
 ----
 
 Modify `NotesRepository` to add a `Pageable` argument to its methods and return a `Page`.
 
+// source: notes-api/src/main/kotlin/com/example/notes/NotesApiApplication.kt /^import org.springframework.data.domain.Page$/+1 /^@RepositoryRestResource$/../^\}$/
 [source,kotlin]
-.notes-api/src/main/kotlin/.../notes/DemoApplication.kt
+.notes-api/src/main/kotlin/com/example/notes/NotesApiApplication.kt
 ----
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
-
 ...
-
 @RepositoryRestResource
 interface NotesRepository : JpaRepository<Note, Long> {
     fun findAllByUsername(name: String, pageable: Pageable): Page<Note>
@@ -827,7 +767,7 @@ interface NotesRepository : JpaRepository<Note, Long> {
 While you're updating the Spring Boot side of things, modify `DataInitializer` to create a thousand notes for your user.
 
 [source,kotlin]
-.notes-api/src/main/kotlin/.../notes/DataInitializer.kt
+.notes-api/src/main/kotlin/com/example/notes/DataInitializer.kt
 ----
 @Component
 class DataInitializer(val repository: NotesRepository) : ApplicationRunner {
@@ -843,6 +783,8 @@ class DataInitializer(val repository: NotesRepository) : ApplicationRunner {
 ----
 
 _Make sure to replace `<your email>` with the email address you use to log in to Auth0._
+
+Restart your Spring Boot app and reload your notes list in Angular. It's empty! Open your browser's developer tools, click the *Network* tab, and look at the response for the `notes` request. The API doesn't return an array of notes anymore. It returns a page: the notes are in its `content` property, and `totalElements` says how many notes match. You'll update the Angular app to read pages in a minute.
 
 The `principal.name` will not default to the user's email address. To fix this, you need to add an Action in Auth0 that will add the email address to the access token. Log in to your Auth0 management dashboard and go to *Actions* > *Library* > *Build Custom*.
 
@@ -866,28 +808,30 @@ image::angular-bootstrap/login-flow-with-email-claim.png[Login flow with email c
 
 When you log in, the email address will be added to the access token.
 
-Adjust the `UserController` to use the email address from the access token instead of the `principal.name`.
+Adjust the `UserController` to use the email address from the access token instead of the `principal.name`. You'll need to import `org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken`.
 
+// source: notes-api/src/main/kotlin/com/example/notes/UserController.kt /@GetMapping\("\/user\/notes"\)/../^    \}$/
 [source,kotlin]
-.src/main/kotlin/com/example/notes/UserController.kt
+.notes-api/src/main/kotlin/com/example/notes/UserController.kt
 ----
-@GetMapping("/user/notes")
-fun notes(principal: Principal, title: String?, pageable: Pageable): Page<Note> {
-    val jwt: JwtAuthenticationToken = principal as JwtAuthenticationToken
-    val email = jwt.tokenAttributes
-        .getOrDefault("https://angular-book.org/email", principal.name).toString()
-    println("Fetching notes for user: ${email}")
-    return if (title.isNullOrEmpty()) {
-        repository.findAllByUsername(email, pageable)
-    } else {
-        println("Searching for title: ${title}")
-        repository.findAllByUsernameAndTitleContainingIgnoreCase(email, title, pageable)
+    @GetMapping("/user/notes")
+    fun notes(principal: Principal, title: String?, pageable: Pageable): Page<Note> {
+        val jwt: JwtAuthenticationToken = principal as JwtAuthenticationToken
+        val email = jwt.tokenAttributes
+            .getOrDefault("https://angular-book.org/email", principal.name).toString()
+        println("Fetching notes for user: ${email}")
+        return if (title.isNullOrEmpty()) {
+            repository.findAllByUsername(email, pageable)
+        } else {
+            println("Searching for title: ${title}")
+            repository.findAllByUsernameAndTitleContainingIgnoreCase(email, title, pageable)
+        }
     }
-}
 ----
 
-Modify the `AddUserToNote` class in `DemoApplication` too.
+Modify the `AddUserToNote` class in `NotesApiApplication.kt` too, and import `JwtAuthenticationToken` there as well.
 
+// source: notes-api/src/main/kotlin/com/example/notes/NotesApiApplication.kt /^class AddUserToNote \{$/../^\}$/
 [source,kotlin]
 ----
 class AddUserToNote {
@@ -903,151 +847,304 @@ class AddUserToNote {
 }
 ----
 
-Restart your Spring Boot app to make the data available for searching. Click on the **Title** column to see sorting in action!
+Restart your Spring Boot app to make the data available for searching, sorting, and paging.
+
+=== Add Sorting and Pagination with Angular and Bootstrap
+
+The Angular app needs to send the sort column, the page, and the page size, and read the page it gets back. Create a `note-filter.ts` file in `src/app/note` to hold these values.
+
+// source: notes/src/app/note/note-filter.ts
+[source,typescript]
+.src/app/note/note-filter.ts
+----
+export interface NoteFilter {
+  title: string;
+  column?: string;
+  direction?: string;
+  page: number;
+  size: number;
+}
+----
+
+Modify `NoteService` to send the filter's values as parameters (with a `sort` parameter when a column is sorted) and return a `Page` of notes.
+
+// source: notes/src/app/note/note-service.ts
+[source,typescript]
+.src/app/note/note-service.ts
+----
+import { HttpClient } from '@angular/common/http';
+import { Service, inject } from '@angular/core';
+import { Observable } from 'rxjs';
+import { Note } from './note';
+import { NoteFilter } from './note-filter';
+
+export interface Page<T> {
+  content: T[];
+  totalElements: number;
+}
+
+@Service()
+export class NoteService {
+  private readonly http = inject(HttpClient);
+  private readonly api = 'http://localhost:8080/api/notes';
+
+  find(filter: NoteFilter): Observable<Page<Note>> {
+    const params: Record<string, string | number> = {
+      title: filter.title,
+      size: filter.size,
+      page: filter.page,
+    };
+    if (filter.column && filter.direction) {
+      params['sort'] = `${filter.column},${filter.direction}`;
+    }
+    return this.http.get<Page<Note>>('http://localhost:8080/user/notes', { params });
+  }
+
+  findById(id: string): Observable<Note> {
+    return this.http.get<Note>(`${this.api}/${id}`);
+  }
+
+  save(note: Note): Observable<Note> {
+    return note.id
+      ? this.http.put<Note>(`${this.api}/${note.id}`, note)
+      : this.http.post<Note>(this.api, note);
+  }
+
+  delete(note: Note): Observable<void> {
+    return this.http.delete<void>(`${this.api}/${note.id}`);
+  }
+}
+----
+
+Next, create a `sortable.ts` directive in `src/app/note/note-list` to show a direction indicator. It cycles a column through ascending, descending, and unsorted when you click its header, and emits a `sort` event.
+
+// source: notes/src/app/note/note-list/sortable.ts
+[source,typescript]
+.src/app/note/note-list/sortable.ts
+----
+import { Directive, input, model, output } from '@angular/core';
+
+export type SortDirection = 'asc' | 'desc' | '';
+const rotate: Record<SortDirection, SortDirection> = { asc: 'desc', desc: '', '': 'asc' };
+
+export interface SortEvent {
+  column: string;
+  direction: SortDirection;
+}
+
+@Directive({
+  selector: 'th[sortable]',
+  host: {
+    '[class.asc]': 'direction() === "asc"',
+    '[class.desc]': 'direction() === "desc"',
+    '(click)': 'rotate()',
+  },
+})
+export class Sortable {
+  readonly sortable = input.required<string>();
+  readonly direction = model<SortDirection>('');
+  readonly sort = output<SortEvent>();
+
+  rotate(): void {
+    this.direction.set(rotate[this.direction()]);
+    this.sort.emit({ column: this.sortable(), direction: this.direction() });
+  }
+}
+----
+
+Update `note-list.ts` to use the filter, the `Sortable` directive, and NG Bootstrap's `NgbPagination` component. The `onSort()` method resets the other column headers and searches again, and `total` holds the number of notes for the pagination component.
+
+// source: notes/src/app/note/note-list/note-list.ts
+[source,typescript]
+.src/app/note/note-list/note-list.ts
+----
+import { Component, OnInit, inject, signal, viewChildren } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
+import { NgbPagination } from '@ng-bootstrap/ng-bootstrap';
+import { Note } from '../note';
+import { NoteFilter } from '../note-filter';
+import { NoteService } from '../note-service';
+import { Sortable, SortEvent } from './sortable';
+
+@Component({
+  selector: 'app-note-list',
+  imports: [FormsModule, NgbPagination, RouterLink, Sortable],
+  templateUrl: './note-list.html',
+  styleUrl: './note-list.scss',
+})
+export class NoteList implements OnInit {
+  private readonly noteService = inject(NoteService);
+  private readonly headers = viewChildren(Sortable);
+
+  protected filter: NoteFilter = { title: '', page: 0, size: 20 };
+  protected page = 1;
+  protected readonly notes = signal<Note[]>([]);
+  protected readonly total = signal(0);
+  protected readonly feedback = signal<{ type: string; message: string } | null>(null);
+
+  ngOnInit(): void {
+    this.search();
+  }
+
+  search(): void {
+    this.filter.page = this.page - 1;
+    this.noteService.find(this.filter).subscribe({
+      next: page => {
+        this.notes.set(page.content);
+        this.total.set(page.totalElements);
+      },
+      error: () => this.feedback.set({ type: 'warning', message: 'Error loading notes.' }),
+    });
+  }
+
+  onSearch(): void {
+    this.page = 1;
+    this.search();
+  }
+
+  onSort({ column, direction }: SortEvent): void {
+    // reset other headers
+    for (const header of this.headers()) {
+      if (header.sortable() !== column) {
+        header.direction.set('');
+      }
+    }
+    this.filter.column = column;
+    this.filter.direction = direction;
+    this.page = 1;
+    this.search();
+  }
+
+  onPageSizeChange(): void {
+    this.page = 1;
+    this.search();
+  }
+
+  delete(note: Note): void {
+    if (confirm('Are you sure?')) {
+      this.noteService.delete(note).subscribe({
+        next: () => {
+          this.feedback.set({ type: 'success', message: 'Delete was successful!' });
+          this.search();
+        },
+        error: () => this.feedback.set({ type: 'warning', message: 'Error deleting.' }),
+      });
+    }
+  }
+}
+----
+
+Update `note-list.html` so the search form uses the filter, the `Title` and `Text` headers use the `sortable` directive, and the table has pagination (with a page-size selector) at the bottom.
+
+// source: notes/src/app/note/note-list/note-list.html
+[source,html]
+.src/app/note/note-list/note-list.html
+----
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a routerLink="/">Home</a></li>
+    <li class="breadcrumb-item active">Notes</li>
+  </ol>
+</nav>
+<h2>Notes List</h2>
+<form (ngSubmit)="onSearch()" class="row g-2">
+  <div class="col-auto">
+    <input [(ngModel)]="filter.title" type="search" name="query" placeholder="Title" class="form-control" />
+  </div>
+  <div class="col-auto">
+    <button type="submit" class="btn btn-primary">Search</button>
+    <a routerLink="/notes/new" class="btn btn-default ms-2">New</a>
+  </div>
+</form>
+@if (feedback(); as feedback) {
+  <div class="alert alert-{{ feedback.type }} mt-3">{{ feedback.message }}</div>
+}
+@if (notes().length > 0) {
+  <div class="table-responsive">
+    <table class="table table-centered table-hover mb-0" id="datatable">
+      <thead>
+        <tr>
+          <th class="border-top-0" scope="col">Id</th>
+          <th class="border-top-0" scope="col" sortable="title" (sort)="onSort($event)">Title</th>
+          <th class="border-top-0" scope="col" sortable="text" (sort)="onSort($event)">Text</th>
+          <th class="border-top-0" scope="col" style="width: 120px"></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (note of notes(); track note.id) {
+          <tr>
+            <td>{{ note.id }}</td>
+            <td>{{ note.title }}</td>
+            <td>{{ note.text }}</td>
+            <td style="white-space: nowrap">
+              <a [routerLink]="['/notes', note.id]" class="btn btn-secondary">Edit</a>&nbsp;
+              <button (click)="delete(note)" class="btn btn-danger">Delete</button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  <div class="d-flex justify-content-between p-2">
+    <ngb-pagination
+      [maxSize]="10"
+      [collectionSize]="total()"
+      [(page)]="page"
+      [pageSize]="filter.size"
+      (pageChange)="search()"
+    />
+    <select
+      class="form-select"
+      style="width: auto"
+      name="pageSize"
+      [(ngModel)]="filter.size"
+      (ngModelChange)="onPageSizeChange()"
+    >
+      <option [ngValue]="10">10 items per page</option>
+      <option [ngValue]="20">20 items per page</option>
+      <option [ngValue]="100">100 items per page</option>
+    </select>
+  </div>
+}
+----
+
+Add CSS in `styles.scss` to show a sort indicator when a user sorts a column.
+
+// source: notes/src/styles.scss
+[source,scss]
+.src/styles.scss
+----
+@use 'bootstrap/scss/bootstrap';
+
+th[sortable] {
+  cursor: pointer;
+  user-select: none;
+}
+
+th[sortable].desc::before,
+th[sortable].asc::before {
+  content: '';
+  display: block;
+  background: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAAXNSR0IArs4c6QAAAmxJREFUeAHtmksrRVEUx72fH8CIGQNJkpGUUmakDEiZSJRIZsRQmCkTJRmZmJgQE0kpX0D5DJKJgff7v+ru2u3O3vvc67TOvsdatdrnnP1Y///v7HvvubdbUiIhBISAEBACQkAICAEhIAQ4CXSh2DnyDfmCPEG2Iv9F9MPlM/LHyAecdyMzHYNwR3fdNK/OH9HXl1UCozD24TCvILxizEDWIEzA0FcM8woCgRrJCoS5PIwrANQSMAJX1LEI9bqpQo4JYNFFKRSvIgsxHDVnqZgIkPnNBM0rIGtYk9YOOsqgbgepRCfdbmFtqhFkVEDVPjJp0+Z6e6hRHhqBKgg6ZDCvYBygVmUoEGoh5JTRvIJwhJo1aUOoh4CLPMyvxxi7EWOMgnCGsXXI1GIXlZUYX7ucU+kbR8NW8lh3O7cue0Pk32MKndfUxQFAwxdirk3fHappAnc0oqDPzDfGTBrCfHP04dM4oTV8cxr0SVzH9FF07xD3ib6xCDE+M+aUcVygtWzzbtGX2rPBrEUYfecfQkaFzYi6HjVnGBdtL7epqAlc1+jRdAap74RrnPc4BCijttY2tRcdN0g17w7HqZrXhdJTYAuS3hd8z+vKgK3V1zWPae0mZDMykadBn1hTQBLnZNwVrJpSe/NwEeDsEwCctEOsJTsgxLvCqUl2ACftEGvJDgjxrnBqkh3ASTvEWrIDQrwrnJpkB3DSDrGW7IAQ7wqnJtkBnLRztejXXVu4+mxz/nQ9jR1w5VB86ejLTFcnnDwhzV+F6T+CHZlx6THSjn76eyyBIOPHyDakhBAQAkJACAgBISAEhIAQYCLwC8JxpAmsEGt6AAAAAElFTkSuQmCC') no-repeat;
+  background-size: 22px;
+  width: 22px;
+  height: 22px;
+  float: left;
+  margin-left: -22px;
+}
+
+th[sortable].desc::before {
+  transform: rotate(180deg);
+}
+----
+
+Click on the **Title** column to see sorting in action!
 
 .Notes list with sorting
 image::angular-bootstrap/notes-list-with-sorting.png[Notes list with sorting, 800, scaledwidth="100%", align=center]
 
-=== Add Pagination with Angular and Bootstrap
-
-The last feature to add is pagination with NG Bootstrap's `<ngb-pagination>` component. Begin by adding `page` and `size` variables (with default values) to `note-filter.ts`.
-
-[source,typescript]
-.notes/src/app/note/note-filter.ts
-----
-export class NoteFilter {
-  title = '';
-  column!: string;
-  direction!: string;
-  page = 0;
-  size = 20;
-}
-----
-
-At the bottom of `note-list.component.html` (just after `</table>`), add the pagination component, along with a page-size selector.
-
-[source,html]
-.notes/src/app/note/note-list/note-list.component.html
-----
-<div class="d-flex justify-content-between p-2">
-  <ngb-pagination [maxSize]="10" [collectionSize]="total$ | async"
-                  [(page)]="filter.page" [pageSize]="filter.size"
-                  (pageChange)="onPageChange(filter.page)">
-  </ngb-pagination>
-
-  <select class="custom-select" style="width: auto" name="pageSize"
-          [(ngModel)]="filter.size" (ngModelChange)="onChange(filter.size)">
-    <option [ngValue]="10">10 items per page</option>
-    <option [ngValue]="20">20 items per page</option>
-    <option [ngValue]="100">100 items per page</option>
-  </select>
-</div>
-----
-
-You might notice `"total$ | async"` in this code and wonder what it means. This is an https://angular.io/api/common/AsyncPipe[`async` pipe] that subscribes to an `Observable` or `Promise` and returns the last value produced. It's a handy way to subscribe to real-time updates.
-
-Add `NgbModule` as an import to `note.module.ts`.
-
-[source,typescript]
-.src/app/note/note.module.ts
-----
-import { NgbModule } from '@ng-bootstrap/ng-bootstrap';
-
-@NgModule({
-  imports: [
-    ...
-    NgbModule
-  ],
-  ...
-}
-----
-
-In `note-list.component.ts`, add a `total$` observable and set it from the `search()` method. Then add an `onPageChange()` method and an `onChange()` method, and modify `onSort()` to set the page to 0.
-
-[source,typescript]
-.src/app/note/note-list/note-list.component.ts
-----
-import { Observable } from 'rxjs';
-
-export class NoteListComponent implements OnInit {
-  total$!: Observable<any>;
-
-  ...
-
-  search(event?: Event): void {
-    if (event) {
-      this.filter.page = 0;
-    }
-    this.noteService.load(this.filter);
-    this.total$ = this.noteService.size$;
-  }
-
-  onChange(pageSize: number) {
-    this.filter.size = pageSize;
-    this.filter.page = 0;
-    this.search();
-  }
-
-  onPageChange(page: number) {
-    this.filter.page = page - 1;
-    this.search();
-    this.filter.page = page;
-  }
-
-  onSort({column, direction}: SortEvent) {
-    // reset other headers
-    this.headers.forEach(header => {
-      if (header.sortable !== column) {
-        header.direction = '';
-      }
-    });
-
-    this.filter.column = column;
-    this.filter.direction = direction;
-    this.filter.page = 0;
-    this.search();
-  }
-}
-----
-
-Then update `notes.service.ts` to add a `size$` observable and parameters for the page size and page number.
-
-[source,typescript]
-.src/app/note/note.service.ts
-----
-import { BehaviorSubject } from 'rxjs';
-
-...
-
-export class NoteService {
-  ...
-  size$ = new BehaviorSubject<number>(0);
-
-  ...
-
-  find(filter: NoteFilter): Observable<Note[]> {
-    const params: any = {
-      title: filter.title,
-      sort: `${filter.column},${filter.direction}`,
-      size: filter.size,
-      page: filter.page
-    };
-    if (!filter.direction) { delete params.sort; }
-
-    const userNotes = 'http://localhost:8080/user/notes';
-    return this.http.get(userNotes, {params, headers}).pipe(
-      map((response: any) => {
-        this.size$.next(response.totalElements);
-        return response.content;
-      })
-    );
-  }
-
-  ...
-}
-----
-
-Now your note list should have a working pagination feature at the bottom. Pretty slick, eh?
+Your note list also has a working pagination feature at the bottom. Pretty slick, eh?
 
 .Notes with pagination
 image::angular-bootstrap/notes-list-with-pagination.png[Notes with pagination, 800, scaledwidth="100%", align=center]
@@ -1056,15 +1153,11 @@ image::angular-bootstrap/notes-list-with-pagination.png[Notes with pagination, 8
 
 Phew! That was a lot of code. I hope this section has helped you see how powerful Angular and Spring Boot with Bootstrap can be!
 
-I also wanted to let you know you can get a lot of this functionality for free with http://jhipster.tech[JHipster]. It even has https://github.com/jhipster/jhipster-kotlin[Kotlin support]. You can generate a Notes CRUD app that uses Angular, Bootstrap, Spring Boot, and Kotlin in just three steps.
+I also wanted to let you know you can get a lot of this functionality for free with https://www.jhipster.tech[JHipster]. It even has https://github.com/jhipster/jhipster-kotlin[Kotlin support]. You can generate a Notes CRUD app that uses Angular, Bootstrap, Spring Boot, and Kotlin in just three steps.
 
-1. Install Node 16 for JHipster 7. If you're using https://github.com/nvm-sh/nvm[nvm], run `nvm use 16`.
+1. Install Node 24.21 or later for JHipster 9. If you're using https://github.com/nvm-sh/nvm[nvm], run `nvm install 24`.
 
-2. Install JHipster and KHipster:
-
-  npm install -g generator-jhipster generator-jhipster-kotlin
-
-3. Create an `easy-notes` directory and a `notes.jdl` file in it:
+2. Create an `easy-notes` directory and a `notes.jdl` file in it:
 
   application {
     config {
@@ -1081,22 +1174,20 @@ I also wanted to let you know you can get a lot of this functionality for free w
     text TextBlob
   }
   relationship ManyToOne {
-    Note{user(login)} to User
+    Note{user(login)} to User with builtInEntity
   }
   paginate Note with pagination
 
-4. In a terminal, navigate to the `easy-notes` directory and run:
+3. In a terminal, navigate to the `easy-notes` directory and run KHipster (JHipster with its Kotlin blueprint):
 
-  khipster jdl notes.jdl
+  npx -y -p generator-jhipster-kotlin@2.0.0 khipster jdl notes.jdl
 
 That's it!
 
-Of course, you probably want to see it running. Run the following commands to start Keycloak (as a local OAuth 2.0 server) and Elasticsearch, and launch the app.
+Of course, you probably want to see it running. Make sure Docker is running, then start the app. It uses Spring Boot's Docker Compose support to start Keycloak (as a local OAuth 2.0 server) and Elasticsearch for you.
 
 [source,shell]
 ----
-docker-compose -f src/main/docker/keycloak.yml up -d
-docker-compose -f src/main/docker/elasticsearch.yml up -d
 ./gradlew
 ----
 
