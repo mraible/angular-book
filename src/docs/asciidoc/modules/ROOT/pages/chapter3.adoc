@@ -92,12 +92,12 @@ auth0 apps create \
   --name "Spring Boot" \
   --description "Spring Boot OIDC App" \
   --type regular \
-  --callbacks http://localhost:8080/login/oauth2/code/okta \
+  --callbacks http://localhost:8080/login/oauth2/code/auth0 \
   --logout-urls http://localhost:8080 \
   --reveal-secrets
 
-# Copy the results of this command into notes-api/.okta.env or
-# copy .okta.env from the angular-spring-boot project and
+# Copy the results of this command into notes-api/.env or
+# copy .env from the angular-spring-boot project and
 # update the client ID and secret.
 ----
 
@@ -109,7 +109,6 @@ Restart each app:
 npm start
 
 # in the notes-api directory
-source .okta.env
 ./gradlew bootRun
 ----
 ****
@@ -777,7 +776,7 @@ Add a `Pageable` argument to `UserController#notes()` and return a `Page` instea
 [source,kotlin]
 .notes-api/src/main/kotlin/.../notes/UserController.kt
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
@@ -870,7 +869,7 @@ When you log in, the email address will be added to the access token.
 Adjust the `UserController` to use the email address from the access token instead of the `principal.name`.
 
 [source,kotlin]
-.src/main/kotlin/com/okta/developer/notes/UserController.kt
+.src/main/kotlin/com/example/notes/UserController.kt
 ----
 @GetMapping("/user/notes")
 fun notes(principal: Principal, title: String?, pageable: Pageable): Page<Note> {
