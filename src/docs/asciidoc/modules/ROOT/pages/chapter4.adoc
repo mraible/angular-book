@@ -40,22 +40,22 @@ You can run `auth0 apps list` to get the client IDs for your Auth0 apps. Then, u
 [source,shell]
 ----
 auth0 apps update <spring-boot-client-id> \
-  --callbacks http://localhost:8080/login/oauth2/code/okta,https://bootiful-angular.herokuapp.com/login/oauth2/code/okta \
+  --callbacks http://localhost:8080/login/oauth2/code/auth0,https://bootiful-angular.herokuapp.com/login/oauth2/code/auth0 \
   --logout-urls http://localhost:8080,https://bootiful-angular.herokuapp.com \
   --origins http://localhost:8080,https://bootiful-angular.herokuapp.com \
   --web-origins http://localhost:8080,https://bootiful-angular.herokuapp.com
 ----
 
-Now you'll need to set the `OKTA_*` environment variables on Heroku for your Spring Boot app. You can do this by running `heroku config:set` or using the **Settings** tab in the Heroku dashboard. You can also use the following command from the `angular-deployment/notes-api` directory. If you don't have an `.okta.env` file in this directory, copy the one from the `angular-bootstrap/notes-api` directory.
+Now you'll need to set the `AUTH0_*` environment variables on Heroku for your Spring Boot app. You can do this by running `heroku config:set` or using the **Settings** tab in the Heroku dashboard. You can also use the following command from the `angular-deployment/notes-api` directory. If you don't have an `.auth0.env` file in this directory, copy the one from the `angular-bootstrap/notes-api` directory.
 
 [source,shell]
 ----
-source .okta.env
+source .auth0.env
 heroku config:set -a bootiful-angular \
-  OKTA_OAUTH2_ISSUER=$OKTA_OAUTH2_ISSUER \
-  OKTA_OAUTH2_CLIENT_ID=$OKTA_OAUTH2_CLIENT_ID \
-  OKTA_OAUTH2_CLIENT_SECRET=$OKTA_OAUTH2_CLIENT_SECRET \
-  OKTA_OAUTH2_AUDIENCE=$OKTA_OAUTH2_AUDIENCE
+  AUTH0_ISSUER=$AUTH0_ISSUER \
+  AUTH0_CLIENT_ID=$AUTH0_CLIENT_ID \
+  AUTH0_CLIENT_SECRET=$AUTH0_CLIENT_SECRET \
+  AUTH0_AUDIENCE=$AUTH0_AUDIENCE
 ----
 
 Go to your Heroku app's **Settings** tab and click the **Reveal Config Vars** button. The Config Vars displayed are the environment variables you just set.
@@ -69,14 +69,14 @@ Start your Spring Boot app by navigating to the `notes-api` directory, sourcing 
 
 [source,shell]
 ----
-source .okta.env
+source .auth0.env
 ./gradlew bootRun
 ----
 
 [TIP]
 .Environment Variables in IntelliJ IDEA
 ====
-If you're using IntelliJ IDEA, you can copy the contents of `.okta.env` and paste its values as environment variables. Edit the **DemoApplication** configuration, go to **Modify options** > **Environment variables**. Then, click the **Browse** icon on the right side of **Environment variables**.
+If you're using IntelliJ IDEA, you can copy the contents of `.auth0.env` and paste its values as environment variables. Edit the **DemoApplication** configuration, go to **Modify options** > **Environment variables**. Then, click the **Browse** icon on the right side of **Environment variables**.
 
 .Edit DemoApplication Configuration
 image::angular-deployment/idea-edit-configuration.png[Edit DemoApplication Configuration, 800, scaledwidth="100%", align=center]
@@ -151,7 +151,7 @@ Then run the following command in the `notes-api` directory to update your depen
 
 You can verify everything still works by running `./gradlew bootRun` and navigating to `http://localhost:8080/api/notes`. You should be redirected to Auth0 to log in, then back to your app.
 
-TIP: If your app fails to start, you must first run `source .okta.env`.
+TIP: If your app fails to start, you must first run `source .auth0.env`.
 
 For the Angular client, you can use npm-check-updates to upgrade npm dependencies.
 
@@ -385,7 +385,7 @@ In another terminal, run your Spring Boot app.
 
 [source,shell]
 ----
-source .okta.env
+source .auth0.env
 ./gradlew bootRun -Pprod
 ----
 
@@ -534,7 +534,7 @@ Run `heroku open` to open your app. You'll be redirected to Auth0 to authenticat
 
 [source,kotlin]
 ----
-package com.okta.developer.notes
+package com.example.notes
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.security.oauth2.core.oidc.user.OidcUser
